@@ -20,8 +20,8 @@ repositories {
 }
 
 dependencies {
-    compileOnly "com.mbe:mbe-core-api:dev"
-    testImplementation "com.mbe:mbe-core-api:dev"
+    compileOnly "com.mbe:mbe-api:dev"
+    testImplementation "com.mbe:mbe-api:dev"
     compileOnly "io.papermc.paper:paper-api:1.20.4-R0.1-SNAPSHOT"
     testImplementation "io.papermc.paper:paper-api:1.20.4-R0.1-SNAPSHOT"
     testImplementation 'com.github.seeseemelk:MockBukkit-v1.20:3.93.2'
