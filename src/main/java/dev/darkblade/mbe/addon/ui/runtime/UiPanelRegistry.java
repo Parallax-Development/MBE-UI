@@ -3,6 +3,9 @@ package dev.darkblade.mbe.addon.ui.runtime;
 import dev.darkblade.mbe.addon.ui.model.UiPanelModel;
 import dev.darkblade.mbe.addon.ui.parser.UiPanelParserException;
 import dev.darkblade.mbe.addon.ui.parser.UiPanelYamlParser;
+import dev.darkblade.mbe.api.ui.PanelViewService;
+import dev.darkblade.mbe.api.ui.runtime.PanelDefinition;
+import dev.darkblade.mbe.api.ui.runtime.PanelLayout;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -18,15 +21,25 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 public final class UiPanelRegistry {
-    private final Map<String, UiPanelModel.PanelDefinition> panels = new LinkedHashMap<>();
+    private static final String MODEL_KEY = "uiModel";
+
+    private final PanelViewService panelViewService;
     private final Map<String, List<UiPanelModel.ValidationIssue>> parseFailures = new LinkedHashMap<>();
+    private final List<String> registeredPanelIds = new ArrayList<>();
+
+    public UiPanelRegistry(PanelViewService panelViewService) {
+        this.panelViewService = panelViewService;
+    }
 
     public synchronized UiPanelReloadReport reload(Path panelsDirectory, UiPanelYamlParser parser) {
-        Map<String, UiPanelModel.PanelDefinition> loaded = new LinkedHashMap<>();
+        Map<String, PanelDefinition> loaded = new LinkedHashMap<>();
         Map<String, List<UiPanelModel.ValidationIssue>> failures = new LinkedHashMap<>();
+        for (String id : registeredPanelIds) {
+            panelViewService.unregisterPanel(id);
+        }
+        registeredPanelIds.clear();
 
         if (!Files.exists(panelsDirectory)) {
-            panels.clear();
             parseFailures.clear();
             return new UiPanelReloadReport(0, 0, 0, Map.of());
         }
@@ -44,8 +57,8 @@ public final class UiPanelRegistry {
                 YamlConfiguration yaml = new YamlConfiguration();
                 try {
                     yaml.load(file.toFile());
-                    UiPanelModel.PanelDefinition panel = parser.parse(panelId, yaml);
-                    loaded.put(panelId.toLowerCase(), panel);
+                    UiPanelModel.PanelDefinition panelModel = parser.parse(panelId, yaml);
+                    loaded.put(panelId.toLowerCase(), toRuntimeDefinition(panelModel));
                 } catch (UiPanelParserException ex) {
                     failures.put(panelId, ex.issues());
                 } catch (IOException | InvalidConfigurationException ex) {
@@ -56,22 +69,28 @@ public final class UiPanelRegistry {
             failures.put("__io__", List.of(new UiPanelModel.ValidationIssue("filesystem", ex.getMessage() == null ? "I/O error" : ex.getMessage())));
         }
 
-        panels.clear();
-        panels.putAll(loaded);
+        for (Map.Entry<String, PanelDefinition> entry : loaded.entrySet()) {
+            try {
+                panelViewService.registerPanel(entry.getKey(), entry.getValue());
+                registeredPanelIds.add(entry.getKey());
+            } catch (RuntimeException ex) {
+                failures.put(entry.getKey(), List.of(new UiPanelModel.ValidationIssue("register", ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage())));
+            }
+        }
         parseFailures.clear();
         parseFailures.putAll(failures);
-        return new UiPanelReloadReport(scanned, loaded.size(), failures.size(), Map.copyOf(failures));
+        return new UiPanelReloadReport(scanned, registeredPanelIds.size(), failures.size(), Map.copyOf(failures));
     }
 
     public synchronized Optional<UiPanelModel.PanelDefinition> get(String panelId) {
         if (panelId == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(panels.get(panelId.toLowerCase()));
+        return panelViewService.getPanel(panelId.toLowerCase()).flatMap(this::extractModel);
     }
 
     public synchronized List<String> panelIds() {
-        return new ArrayList<>(panels.keySet());
+        return panelViewService.getRegisteredPanelIds();
     }
 
     public synchronized Map<String, List<UiPanelModel.ValidationIssue>> failures() {
@@ -79,7 +98,33 @@ public final class UiPanelRegistry {
     }
 
     public synchronized int size() {
-        return panels.size();
+        return panelViewService.getAllPanels().size();
+    }
+
+    public synchronized void clearRegistered() {
+        for (String id : registeredPanelIds) {
+            panelViewService.unregisterPanel(id);
+        }
+        registeredPanelIds.clear();
+    }
+
+    private PanelDefinition toRuntimeDefinition(UiPanelModel.PanelDefinition panelModel) {
+        return new PanelDefinition(
+            panelModel.id(),
+            new PanelLayout(Map.of(MODEL_KEY, panelModel)),
+            Map.of()
+        );
+    }
+
+    private Optional<UiPanelModel.PanelDefinition> extractModel(PanelDefinition panel) {
+        if (panel == null || panel.layout() == null) {
+            return Optional.empty();
+        }
+        Object raw = panel.layout().properties().get(MODEL_KEY);
+        if (raw instanceof UiPanelModel.PanelDefinition model) {
+            return Optional.of(model);
+        }
+        return Optional.empty();
     }
 
     public record UiPanelReloadReport(

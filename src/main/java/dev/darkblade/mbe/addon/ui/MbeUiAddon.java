@@ -9,8 +9,8 @@ import dev.darkblade.mbe.addon.ui.runtime.UiAutoBindOnFormListener;
 import dev.darkblade.mbe.addon.ui.runtime.UiGlobalBindingsConfig;
 import dev.darkblade.mbe.addon.ui.runtime.UiInventoryRuntime;
 import dev.darkblade.mbe.addon.ui.runtime.UiMultiblockListener;
+import dev.darkblade.mbe.addon.ui.runtime.UiPanelOpenService;
 import dev.darkblade.mbe.addon.ui.runtime.UiPanelRegistry;
-import dev.darkblade.mbe.addon.ui.runtime.UiPanelViewService;
 import dev.darkblade.mbe.api.addon.AddonContext;
 import dev.darkblade.mbe.api.addon.AddonException;
 import dev.darkblade.mbe.api.addon.MultiblockAddon;
@@ -21,6 +21,7 @@ import dev.darkblade.mbe.api.logging.LogLevel;
 import dev.darkblade.mbe.api.ui.binding.PanelBindingLinkService;
 import dev.darkblade.mbe.api.ui.binding.PanelBindingMutationService;
 import dev.darkblade.mbe.api.ui.PanelViewService;
+import dev.darkblade.mbe.api.ui.runtime.PanelOpenService;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.HandlerList;
@@ -65,7 +66,11 @@ public final class MbeUiAddon implements MultiblockAddon {
     public void onLoad(AddonContext context) throws AddonException {
         this.context = Objects.requireNonNull(context, "context");
         this.log = context.getLogger();
-        this.registry = new UiPanelRegistry();
+        PanelViewService panelViewService = context.getService(PanelViewService.class);
+        if (panelViewService == null) {
+            throw new AddonException(ADDON_ID, "PanelViewService no disponible", null, true, AddonException.Phase.LOAD, "panel-view-service");
+        }
+        this.registry = new UiPanelRegistry(panelViewService);
         this.parser = new UiPanelYamlParser();
         this.actionExecutor = new UiActionExecutor(log);
         this.inventoryRuntime = new UiInventoryRuntime(registry, actionExecutor);
@@ -86,7 +91,6 @@ public final class MbeUiAddon implements MultiblockAddon {
         this.config = UiAddonConfig.load(context.getDataFolder().resolve("config.yml").toFile());
         this.globalBindings = loadGlobalBindings();
 
-        UiPanelRegistry.UiPanelReloadReport report = reloadPanels();
         context.registerListener(inventoryRuntime);
         context.registerListener(new UiMultiblockListener(config, inventoryRuntime));
         PanelBindingMutationService mutationService = context.getService(PanelBindingMutationService.class);
@@ -106,23 +110,26 @@ public final class MbeUiAddon implements MultiblockAddon {
 
         UiCommandService service = new UiCommandService(registry, this::reloadPanels, inventoryRuntime);
         context.exposeService(MbeCommandService.class, service, ServicePriority.Normal);
-        UiPanelViewService panelViewService = new UiPanelViewService(registry, inventoryRuntime);
-        context.registerService(PanelViewService.class, panelViewService);
-        context.exposeService(PanelViewService.class, panelViewService, ServicePriority.Normal);
+        context.registerService(PanelOpenService.class, new UiPanelOpenService(inventoryRuntime));
 
         log.log(
             LogLevel.INFO,
             "mbe-ui loaded",
-            null,
-            LogKv.kv("loadedPanels", report.loadedPanels()),
-            LogKv.kv("failedPanels", report.failedPanels())
+            null
         );
     }
 
     @Override
     public void onEnable() throws AddonException {
+        UiPanelRegistry.UiPanelReloadReport report = reloadPanels();
         if (log != null) {
-            log.log(LogLevel.INFO, "mbe-ui enabled", null);
+            log.log(
+                LogLevel.INFO,
+                "mbe-ui enabled",
+                null,
+                LogKv.kv("loadedPanels", report.loadedPanels()),
+                LogKv.kv("failedPanels", report.failedPanels())
+            );
         }
     }
 
@@ -138,6 +145,9 @@ public final class MbeUiAddon implements MultiblockAddon {
         }
         if (inventoryRuntime != null) {
             inventoryRuntime.clear();
+        }
+        if (registry != null) {
+            registry.clearRegistered();
         }
         if (log != null) {
             log.log(LogLevel.INFO, "mbe-ui disabled", null);
