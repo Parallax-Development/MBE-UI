@@ -1,0 +1,7 @@
+bindings:
+  example_portal:
+    auto-link: true
+    panel-id: example
+    trigger: click
+  heater_machine:
+    auto-link: false

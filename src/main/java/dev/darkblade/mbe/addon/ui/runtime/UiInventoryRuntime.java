@@ -1,0 +1,236 @@
+package dev.darkblade.mbe.addon.ui.runtime;
+
+import dev.darkblade.mbe.addon.ui.model.UiPanelModel;
+import dev.darkblade.mbe.core.domain.MultiblockInstance;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemFlag;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+public final class UiInventoryRuntime implements Listener {
+    private final UiPanelRegistry registry;
+    private final UiActionExecutor actions;
+    private final Map<UUID, OpenSession> sessionsByPlayer = new HashMap<>();
+
+    public UiInventoryRuntime(UiPanelRegistry registry, UiActionExecutor actions) {
+        this.registry = Objects.requireNonNull(registry, "registry");
+        this.actions = Objects.requireNonNull(actions, "actions");
+    }
+
+    public synchronized boolean open(Player player, String panelId, MultiblockInstance instance, Map<String, Object> variables) {
+        Optional<UiPanelModel.PanelDefinition> found = registry.get(panelId);
+        if (found.isEmpty()) {
+            return false;
+        }
+        UiPanelModel.PanelDefinition raw = found.get();
+        if (!(raw instanceof UiPanelModel.InventoryPanelDefinition panel)) {
+            actions.execute(raw.openAction(), player, instance, variables == null ? Map.of() : variables);
+            player.sendMessage(Component.text("Panel " + panelId + " cargado (" + raw.panelType().name().toLowerCase(Locale.ROOT) + "), sin renderer interactivo en esta implementación.", NamedTextColor.YELLOW));
+            return true;
+        }
+
+        int size = Math.max(9, panel.rows() * 9);
+        String title = panel.title() == null ? "Menu" : panel.title();
+        Inventory inventory = Bukkit.createInventory(player, size, UiTextFormatter.parse(title));
+
+        Map<String, ItemStack> prepared = new HashMap<>();
+        for (Map.Entry<String, UiPanelModel.ItemDefinition> entry : panel.items().entrySet()) {
+            prepared.put(entry.getKey(), buildItem(entry.getValue()));
+        }
+
+        Map<Integer, String> slotMapping = new LinkedHashMap<>();
+        applyFill(panel, inventory, prepared, slotMapping);
+        applyIndexed(panel, inventory, prepared, slotMapping);
+
+        synchronized (this) {
+            sessionsByPlayer.put(player.getUniqueId(), new OpenSession(panelId, panel, inventory, slotMapping, instance, variables == null ? Map.of() : Map.copyOf(variables)));
+        }
+        player.openInventory(inventory);
+        actions.execute(panel.openAction(), player, instance, variables == null ? Map.of() : variables);
+        return true;
+    }
+
+    public synchronized void clear() {
+        sessionsByPlayer.clear();
+    }
+
+    private void applyFill(UiPanelModel.InventoryPanelDefinition panel, Inventory inventory, Map<String, ItemStack> prepared, Map<Integer, String> slotMapping) {
+        if (panel.layout().fill().isEmpty()) {
+            return;
+        }
+        String key = firstExisting(panel.layout().fill(), prepared);
+        if (key == null) {
+            return;
+        }
+        ItemStack stack = prepared.get(key);
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            if (inventory.getItem(slot) == null) {
+                inventory.setItem(slot, stack.clone());
+                slotMapping.put(slot, key);
+            }
+        }
+    }
+
+    private void applyIndexed(UiPanelModel.InventoryPanelDefinition panel, Inventory inventory, Map<String, ItemStack> prepared, Map<Integer, String> slotMapping) {
+        for (Map.Entry<Integer, List<String>> entry : panel.layout().indexed().entrySet()) {
+            int slot = entry.getKey();
+            if (slot < 0 || slot >= inventory.getSize()) {
+                continue;
+            }
+            String key = firstExisting(entry.getValue(), prepared);
+            if (key == null) {
+                continue;
+            }
+            inventory.setItem(slot, prepared.get(key).clone());
+            slotMapping.put(slot, key);
+        }
+    }
+
+    private String firstExisting(List<String> candidates, Map<String, ItemStack> prepared) {
+        for (String candidate : candidates) {
+            if (prepared.containsKey(candidate)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private ItemStack buildItem(UiPanelModel.ItemDefinition definition) {
+        Material material = UiMaterialResolver.resolve(definition.material()).orElse(null);
+        if (material == null) {
+            material = Material.BARRIER;
+        }
+        int amount = Math.max(1, Math.min(64, definition.stack()));
+        ItemStack stack = new ItemStack(material, amount);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null) {
+            if (definition.name() != null && !definition.name().isBlank()) {
+                meta.displayName(UiTextFormatter.parse(definition.name()));
+            }
+            if (!definition.lore().isEmpty()) {
+                List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
+                for (String line : definition.lore()) {
+                    lore.add(UiTextFormatter.parse(line));
+                }
+                meta.lore(lore);
+            }
+            if (!definition.attributes()) {
+                meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+            }
+            stack.setItemMeta(meta);
+        }
+        return stack;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        OpenSession session;
+        synchronized (this) {
+            session = sessionsByPlayer.get(player.getUniqueId());
+        }
+        if (session == null) {
+            return;
+        }
+        if (!session.inventory().equals(event.getView().getTopInventory())) {
+            return;
+        }
+        event.setCancelled(session.panel().inventoryLock());
+
+        if (event.getClickedInventory() == null) {
+            actions.execute(session.panel().outsideAction(), player, session.instance(), session.variables());
+            return;
+        }
+        if (!event.getClickedInventory().equals(session.inventory())) {
+            return;
+        }
+        int slot = event.getSlot();
+        String itemKey = session.slotMapping().get(slot);
+        if (itemKey == null) {
+            return;
+        }
+        UiPanelModel.ItemDefinition def = session.panel().items().get(itemKey);
+        if (def == null) {
+            return;
+        }
+        String clickKey = mapClick(event.getClick());
+        UiPanelModel.ActionDefinition action = def.clickActions().get(clickKey);
+        if (action == null) {
+            action = def.clickActions().get("actions");
+        }
+        actions.execute(action, player, session.instance(), session.variables());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onClose(InventoryCloseEvent event) {
+        if (!(event.getPlayer() instanceof Player player)) {
+            return;
+        }
+        OpenSession removed;
+        synchronized (this) {
+            removed = sessionsByPlayer.remove(player.getUniqueId());
+        }
+        if (removed == null) {
+            return;
+        }
+        if (!removed.inventory().equals(event.getInventory())) {
+            return;
+        }
+        actions.execute(removed.panel().closeAction(), player, removed.instance(), removed.variables());
+    }
+
+    private String mapClick(ClickType clickType) {
+        if (clickType == null) {
+            return "left-click";
+        }
+        if (clickType.isLeftClick()) {
+            return "left-click";
+        }
+        if (clickType.isRightClick()) {
+            return "right-click";
+        }
+        if (clickType == ClickType.MIDDLE) {
+            return "middle-click";
+        }
+        if (clickType == ClickType.DROP || clickType == ClickType.CONTROL_DROP) {
+            return "drop";
+        }
+        if (clickType.name().toLowerCase(Locale.ROOT).contains("shift")) {
+            return "shift";
+        }
+        return "left-click";
+    }
+
+    private record OpenSession(
+        String panelId,
+        UiPanelModel.InventoryPanelDefinition panel,
+        Inventory inventory,
+        Map<Integer, String> slotMapping,
+        MultiblockInstance instance,
+        Map<String, Object> variables
+    ) {
+    }
+}

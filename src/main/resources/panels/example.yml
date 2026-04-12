@@ -1,0 +1,26 @@
+type: inventory
+title: '&aMBE UI'
+command: mbe_ui_example
+aliases:
+  - mbeuiexample
+update-delay: 0
+rows: 3
+inventory-lock: true
+layout:
+  fill:
+    - bg
+  13:
+    - open
+items:
+  bg:
+    material: BLACK_STAINED_GLASS_PANE
+    name: '&8 '
+    stack: 1
+  open:
+    material: LIME_WOOL
+    name: '&aAbrir'
+    lore:
+      - '&7Panel de ejemplo del addon mbe-ui'
+    left-click:
+      commands:
+        - '[msg] &aPanel YAML interpretado correctamente'

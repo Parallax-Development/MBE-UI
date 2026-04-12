@@ -1,0 +1,7 @@
+id: mbe-ui
+name: MBE UI
+version: ${version}
+api: 1
+main: dev.darkblade.mbe.addon.ui.MbeUiAddon
+dependencies: []
+soft-dependencies: []

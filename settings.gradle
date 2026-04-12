@@ -1,0 +1,9 @@
+rootProject.name = 'mbe-ui'
+
+if (file('../../settings.gradle').exists()) {
+    includeBuild('../..') {
+        dependencySubstitution {
+            substitute module('com.mbe:mbe-core-api') using project(':core-api')
+        }
+    }
+}

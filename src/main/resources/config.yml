@@ -1,0 +1,7 @@
+interaction:
+  open-on-interact: true
+  cancel-interact-on-open: true
+
+mapping:
+  use-multiblock-id-as-panel-id: true
+  explicit: {}

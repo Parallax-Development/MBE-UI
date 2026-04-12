@@ -1,0 +1,229 @@
+package dev.darkblade.mbe.addon.ui;
+
+import dev.darkblade.mbe.addon.ui.parser.UiPanelYamlParser;
+import dev.darkblade.mbe.addon.ui.runtime.UiActionExecutor;
+import dev.darkblade.mbe.addon.ui.runtime.UiAddonConfig;
+import dev.darkblade.mbe.addon.ui.runtime.UiCommandService;
+import dev.darkblade.mbe.addon.ui.runtime.UiBindingCleanupListener;
+import dev.darkblade.mbe.addon.ui.runtime.UiAutoBindOnFormListener;
+import dev.darkblade.mbe.addon.ui.runtime.UiGlobalBindingsConfig;
+import dev.darkblade.mbe.addon.ui.runtime.UiInventoryRuntime;
+import dev.darkblade.mbe.addon.ui.runtime.UiMultiblockListener;
+import dev.darkblade.mbe.addon.ui.runtime.UiPanelRegistry;
+import dev.darkblade.mbe.addon.ui.runtime.UiPanelViewService;
+import dev.darkblade.mbe.api.addon.AddonContext;
+import dev.darkblade.mbe.api.addon.AddonException;
+import dev.darkblade.mbe.api.addon.MultiblockAddon;
+import dev.darkblade.mbe.api.command.MbeCommandService;
+import dev.darkblade.mbe.api.logging.AddonLogger;
+import dev.darkblade.mbe.api.logging.LogKv;
+import dev.darkblade.mbe.api.logging.LogLevel;
+import dev.darkblade.mbe.api.ui.binding.PanelBindingLinkService;
+import dev.darkblade.mbe.api.ui.binding.PanelBindingMutationService;
+import dev.darkblade.mbe.api.ui.PanelViewService;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.event.HandlerList;
+import org.bukkit.plugin.ServicePriority;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Objects;
+
+public final class MbeUiAddon implements MultiblockAddon {
+    private static final String ADDON_ID = "mbe-ui";
+    private final String version = resolveVersion();
+
+    private AddonContext context;
+    private AddonLogger log;
+    private UiPanelRegistry registry;
+    private UiPanelYamlParser parser;
+    private UiInventoryRuntime inventoryRuntime;
+    private UiActionExecutor actionExecutor;
+    private UiAddonConfig config;
+    private UiGlobalBindingsConfig globalBindings;
+    private Path panelsDirectory;
+    private Path globalBindingsPath;
+    private UiBindingCleanupListener bindingCleanupListener;
+    private UiAutoBindOnFormListener autoBindOnFormListener;
+
+    @Override
+    public String getId() {
+        return ADDON_ID;
+    }
+
+    @Override
+    public String getVersion() {
+        return version;
+    }
+
+    @Override
+    public void onLoad(AddonContext context) throws AddonException {
+        this.context = Objects.requireNonNull(context, "context");
+        this.log = context.getLogger();
+        this.registry = new UiPanelRegistry();
+        this.parser = new UiPanelYamlParser();
+        this.actionExecutor = new UiActionExecutor(log);
+        this.inventoryRuntime = new UiInventoryRuntime(registry, actionExecutor);
+        this.panelsDirectory = context.getDataFolder().resolve("panels");
+        this.globalBindingsPath = context.getDataFolder().resolve("global-bindings.yml");
+        if (bindingCleanupListener != null) {
+            HandlerList.unregisterAll(bindingCleanupListener);
+            bindingCleanupListener = null;
+        }
+        if (autoBindOnFormListener != null) {
+            HandlerList.unregisterAll(autoBindOnFormListener);
+            autoBindOnFormListener = null;
+        }
+
+        ensureDirectories();
+        ensureDefaultPanel();
+        ensureDefaultGlobalBindings();
+        this.config = UiAddonConfig.load(context.getDataFolder().resolve("config.yml").toFile());
+        this.globalBindings = loadGlobalBindings();
+
+        UiPanelRegistry.UiPanelReloadReport report = reloadPanels();
+        context.registerListener(inventoryRuntime);
+        context.registerListener(new UiMultiblockListener(config, inventoryRuntime));
+        PanelBindingMutationService mutationService = context.getService(PanelBindingMutationService.class);
+        if (mutationService != null) {
+            bindingCleanupListener = new UiBindingCleanupListener(mutationService, log);
+            context.registerListener(bindingCleanupListener);
+        } else {
+            log.log(LogLevel.WARN, "mbe-ui no encontró PanelBindingMutationService; cleanup automático de links deshabilitado", null);
+        }
+        PanelBindingLinkService linkService = context.getService(PanelBindingLinkService.class);
+        if (linkService != null) {
+            autoBindOnFormListener = new UiAutoBindOnFormListener(globalBindings, registry, linkService, log);
+            context.registerListener(autoBindOnFormListener);
+        } else {
+            log.log(LogLevel.WARN, "mbe-ui no encontró PanelBindingLinkService; auto-link en ensamblado deshabilitado", null);
+        }
+
+        UiCommandService service = new UiCommandService(registry, this::reloadPanels, inventoryRuntime);
+        context.exposeService(MbeCommandService.class, service, ServicePriority.Normal);
+        UiPanelViewService panelViewService = new UiPanelViewService(registry, inventoryRuntime);
+        context.registerService(PanelViewService.class, panelViewService);
+        context.exposeService(PanelViewService.class, panelViewService, ServicePriority.Normal);
+
+        log.log(
+            LogLevel.INFO,
+            "mbe-ui loaded",
+            null,
+            LogKv.kv("loadedPanels", report.loadedPanels()),
+            LogKv.kv("failedPanels", report.failedPanels())
+        );
+    }
+
+    @Override
+    public void onEnable() throws AddonException {
+        if (log != null) {
+            log.log(LogLevel.INFO, "mbe-ui enabled", null);
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        if (bindingCleanupListener != null) {
+            HandlerList.unregisterAll(bindingCleanupListener);
+            bindingCleanupListener = null;
+        }
+        if (autoBindOnFormListener != null) {
+            HandlerList.unregisterAll(autoBindOnFormListener);
+            autoBindOnFormListener = null;
+        }
+        if (inventoryRuntime != null) {
+            inventoryRuntime.clear();
+        }
+        if (log != null) {
+            log.log(LogLevel.INFO, "mbe-ui disabled", null);
+        }
+    }
+
+    private UiPanelRegistry.UiPanelReloadReport reloadPanels() {
+        UiPanelRegistry.UiPanelReloadReport report = registry.reload(panelsDirectory, parser);
+        for (var entry : report.errors().entrySet()) {
+            for (var issue : entry.getValue()) {
+                log.log(
+                    LogLevel.WARN,
+                    "mbe-ui panel validation",
+                    null,
+                    LogKv.kv("panel", entry.getKey()),
+                    LogKv.kv("path", issue.path()),
+                    LogKv.kv("message", issue.message())
+                );
+            }
+        }
+        return report;
+    }
+
+    private void ensureDirectories() throws AddonException {
+        try {
+            Files.createDirectories(context.getDataFolder());
+            Files.createDirectories(panelsDirectory);
+        } catch (IOException ex) {
+            throw new AddonException(ADDON_ID, "No se pudo preparar el directorio de datos", ex, true, AddonException.Phase.LOAD, "data-folder");
+        }
+    }
+
+    private void ensureDefaultPanel() throws AddonException {
+        Path example = panelsDirectory.resolve("example.yml");
+        if (Files.exists(example)) {
+            return;
+        }
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("panels/example.yml")) {
+            if (in == null) {
+                return;
+            }
+            Files.copy(in, example);
+        } catch (IOException ex) {
+            throw new AddonException(ADDON_ID, "No se pudo crear panel de ejemplo", ex, false, AddonException.Phase.LOAD, "default-panel");
+        }
+    }
+
+    private void ensureDefaultGlobalBindings() throws AddonException {
+        if (Files.exists(globalBindingsPath)) {
+            return;
+        }
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("global-bindings.yml")) {
+            if (in == null) {
+                return;
+            }
+            Files.copy(in, globalBindingsPath);
+        } catch (IOException ex) {
+            throw new AddonException(ADDON_ID, "No se pudo crear global-bindings.yml", ex, false, AddonException.Phase.LOAD, "global-bindings");
+        }
+    }
+
+    private UiGlobalBindingsConfig loadGlobalBindings() {
+        try {
+            return UiGlobalBindingsConfig.load(globalBindingsPath.toFile());
+        } catch (InvalidConfigurationException ex) {
+            log.log(LogLevel.ERROR, "global-bindings.yml inválido, auto-link deshabilitado", ex);
+            return UiGlobalBindingsConfig.empty();
+        } catch (IOException ex) {
+            log.log(LogLevel.ERROR, "No se pudo leer global-bindings.yml, auto-link deshabilitado", ex);
+            return UiGlobalBindingsConfig.empty();
+        }
+    }
+
+    private String resolveVersion() {
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("addon.yml")) {
+            if (in == null) {
+                return "dev";
+            }
+            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+            String value = yaml.getString("version");
+            if (value == null || value.isBlank()) {
+                return "dev";
+            }
+            return value.trim();
+        } catch (IOException ex) {
+            return "dev";
+        }
+    }
+}
