@@ -14,6 +14,7 @@ import dev.darkblade.mbe.addon.ui.runtime.UiPanelRegistry;
 import dev.darkblade.mbe.api.addon.AddonContext;
 import dev.darkblade.mbe.api.addon.AddonException;
 import dev.darkblade.mbe.api.addon.MultiblockAddon;
+import dev.darkblade.mbe.api.compat.InventoryCompatService;
 import dev.darkblade.mbe.api.command.MbeCommandService;
 import dev.darkblade.mbe.api.logging.AddonLogger;
 import dev.darkblade.mbe.api.logging.LogKv;
@@ -73,7 +74,8 @@ public final class MbeUiAddon implements MultiblockAddon {
         this.registry = new UiPanelRegistry(panelViewService);
         this.parser = new UiPanelYamlParser();
         this.actionExecutor = new UiActionExecutor(log);
-        this.inventoryRuntime = new UiInventoryRuntime(registry, actionExecutor);
+        InventoryCompatService inventoryCompatService = context.getService(InventoryCompatService.class);
+        this.inventoryRuntime = new UiInventoryRuntime(registry, actionExecutor, inventoryCompatService);
         this.panelsDirectory = context.getDataFolder().resolve("panels");
         this.globalBindingsPath = context.getDataFolder().resolve("global-bindings.yml");
         if (bindingCleanupListener != null) {

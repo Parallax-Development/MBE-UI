@@ -6,7 +6,10 @@ import dev.darkblade.mbe.api.event.MultiblockFormEvent;
 import dev.darkblade.mbe.api.logging.EngineLogger;
 import dev.darkblade.mbe.api.logging.LogKv;
 import dev.darkblade.mbe.api.logging.LogLevel;
+import dev.darkblade.mbe.api.ui.PanelViewService;
 import dev.darkblade.mbe.api.ui.binding.PanelBindingLinkService;
+import dev.darkblade.mbe.api.ui.runtime.PanelDefinition;
+import dev.darkblade.mbe.api.ui.runtime.PanelId;
 import dev.darkblade.mbe.core.domain.BlockMatcher;
 import dev.darkblade.mbe.core.domain.DisplayNameConfig;
 import dev.darkblade.mbe.core.domain.MultiblockInstance;
@@ -21,8 +24,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -41,7 +46,7 @@ final class UiAutoBindOnFormListenerTest {
         World world = server.addSimpleWorld("world");
         world.getBlockAt(10, 64, 10).setType(Material.DIAMOND_BLOCK);
 
-        UiPanelRegistry registry = new UiPanelRegistry();
+        UiPanelRegistry registry = new UiPanelRegistry(new InMemoryPanelViewService());
         Path panelsDir = tempDir.resolve("panels");
         Files.createDirectories(panelsDir);
         Files.writeString(panelsDir.resolve("example.yml"), """
@@ -110,6 +115,34 @@ final class UiAutoBindOnFormListenerTest {
             this.panelId = panelId;
             this.trigger = triggerType;
             return true;
+        }
+    }
+
+    private static final class InMemoryPanelViewService implements PanelViewService {
+        private final Map<PanelId, PanelDefinition> panels = new LinkedHashMap<>();
+
+        @Override
+        public void registerPanel(PanelId id, PanelDefinition panel) {
+            panels.put(id, panel);
+        }
+
+        @Override
+        public Optional<PanelDefinition> getPanel(PanelId id) {
+            return Optional.ofNullable(panels.get(id));
+        }
+
+        @Override
+        public Map<PanelId, PanelDefinition> getAllPanels() {
+            return Map.copyOf(panels);
+        }
+
+        @Override
+        public boolean unregisterPanel(PanelId id) {
+            return panels.remove(id) != null;
+        }
+
+        @Override
+        public void openPanel(org.bukkit.entity.Player player, String panelId) {
         }
     }
 }

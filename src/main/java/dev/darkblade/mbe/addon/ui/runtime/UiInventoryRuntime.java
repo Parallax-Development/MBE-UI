@@ -1,6 +1,7 @@
 package dev.darkblade.mbe.addon.ui.runtime;
 
 import dev.darkblade.mbe.addon.ui.model.UiPanelModel;
+import dev.darkblade.mbe.api.compat.InventoryCompatService;
 import dev.darkblade.mbe.core.domain.MultiblockInstance;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -31,11 +32,13 @@ import java.util.UUID;
 public final class UiInventoryRuntime implements Listener {
     private final UiPanelRegistry registry;
     private final UiActionExecutor actions;
+    private final InventoryCompatService inventoryCompatService;
     private final Map<UUID, OpenSession> sessionsByPlayer = new HashMap<>();
 
-    public UiInventoryRuntime(UiPanelRegistry registry, UiActionExecutor actions) {
+    public UiInventoryRuntime(UiPanelRegistry registry, UiActionExecutor actions, InventoryCompatService inventoryCompatService) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.actions = Objects.requireNonNull(actions, "actions");
+        this.inventoryCompatService = inventoryCompatService;
     }
 
     public synchronized boolean open(Player player, String panelId, MultiblockInstance instance, Map<String, Object> variables) {
@@ -155,7 +158,8 @@ public final class UiInventoryRuntime implements Listener {
         if (session == null) {
             return;
         }
-        if (!session.inventory().equals(event.getView().getTopInventory())) {
+        Inventory topInventory = inventoryCompatService == null ? event.getInventory() : inventoryCompatService.topInventory(event);
+        if (!session.inventory().equals(topInventory)) {
             return;
         }
         event.setCancelled(session.panel().inventoryLock());
