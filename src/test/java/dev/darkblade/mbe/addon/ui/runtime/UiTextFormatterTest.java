@@ -6,15 +6,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class UiTextFormatterTest {
+
+    private final UiTextFormatter formatter = new UiTextFormatter(null);
+
     @Test
     void parseLegacyAmpersand() {
-        String rendered = LegacyComponentSerializer.legacySection().serialize(UiTextFormatter.parse("&aHola"));
+        String rendered = LegacyComponentSerializer.legacySection().serialize(formatter.parse("&aHola"));
         assertTrue(rendered.startsWith("§a"));
     }
 
     @Test
     void parseMiniMessage() {
-        String rendered = LegacyComponentSerializer.legacySection().serialize(UiTextFormatter.parse("<red>Hola</red>"));
+        String rendered = LegacyComponentSerializer.legacySection().serialize(formatter.parse("<red>Hola</red>"));
         assertTrue(rendered.startsWith("§c"));
     }
 }

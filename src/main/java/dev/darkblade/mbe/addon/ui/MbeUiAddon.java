@@ -2,6 +2,7 @@ package dev.darkblade.mbe.addon.ui;
 
 import dev.darkblade.mbe.addon.ui.parser.UiPanelYamlParser;
 import dev.darkblade.mbe.addon.ui.runtime.UiActionExecutor;
+import dev.darkblade.mbe.addon.ui.runtime.UiTextFormatter;
 import dev.darkblade.mbe.addon.ui.runtime.UiAddonConfig;
 import dev.darkblade.mbe.addon.ui.runtime.UiCommandService;
 import dev.darkblade.mbe.addon.ui.runtime.UiBindingCleanupListener;
@@ -73,9 +74,11 @@ public final class MbeUiAddon implements MultiblockAddon {
         }
         this.registry = new UiPanelRegistry(panelViewService);
         this.parser = new UiPanelYamlParser();
-        this.actionExecutor = new UiActionExecutor(log);
+        dev.darkblade.mbe.api.i18n.I18nService i18n = context.getService(dev.darkblade.mbe.api.i18n.I18nService.class);
+        UiTextFormatter formatter = new UiTextFormatter(i18n);
+        this.actionExecutor = new UiActionExecutor(log, formatter);
         InventoryCompatService inventoryCompatService = context.getService(InventoryCompatService.class);
-        this.inventoryRuntime = new UiInventoryRuntime(registry, actionExecutor, inventoryCompatService);
+        this.inventoryRuntime = new UiInventoryRuntime(registry, actionExecutor, inventoryCompatService, formatter);
         this.panelsDirectory = context.getDataFolder().resolve("panels");
         this.globalBindingsPath = context.getDataFolder().resolve("global-bindings.yml");
         if (bindingCleanupListener != null) {

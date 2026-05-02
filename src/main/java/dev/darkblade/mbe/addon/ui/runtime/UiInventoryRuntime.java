@@ -33,12 +33,14 @@ public final class UiInventoryRuntime implements Listener {
     private final UiPanelRegistry registry;
     private final UiActionExecutor actions;
     private final InventoryCompatService inventoryCompatService;
+    private final UiTextFormatter formatter;
     private final Map<UUID, OpenSession> sessionsByPlayer = new HashMap<>();
 
-    public UiInventoryRuntime(UiPanelRegistry registry, UiActionExecutor actions, InventoryCompatService inventoryCompatService) {
+    public UiInventoryRuntime(UiPanelRegistry registry, UiActionExecutor actions, InventoryCompatService inventoryCompatService, UiTextFormatter formatter) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.actions = Objects.requireNonNull(actions, "actions");
         this.inventoryCompatService = inventoryCompatService;
+        this.formatter = Objects.requireNonNull(formatter, "formatter");
     }
 
     public synchronized boolean open(Player player, String panelId, MultiblockInstance instance, Map<String, Object> variables) {
@@ -55,11 +57,12 @@ public final class UiInventoryRuntime implements Listener {
 
         int size = Math.max(9, panel.rows() * 9);
         String title = panel.title() == null ? "Menu" : panel.title();
-        Inventory inventory = Bukkit.createInventory(player, size, UiTextFormatter.parse(title));
+        Locale locale = player.locale();
+        Inventory inventory = Bukkit.createInventory(player, size, formatter.parse(title, locale));
 
         Map<String, ItemStack> prepared = new HashMap<>();
         for (Map.Entry<String, UiPanelModel.ItemDefinition> entry : panel.items().entrySet()) {
-            prepared.put(entry.getKey(), buildItem(entry.getValue()));
+            prepared.put(entry.getKey(), buildItem(entry.getValue(), locale));
         }
 
         Map<Integer, String> slotMapping = new LinkedHashMap<>();
@@ -119,7 +122,7 @@ public final class UiInventoryRuntime implements Listener {
         return null;
     }
 
-    private ItemStack buildItem(UiPanelModel.ItemDefinition definition) {
+    private ItemStack buildItem(UiPanelModel.ItemDefinition definition, Locale locale) {
         Material material = UiMaterialResolver.resolve(definition.material()).orElse(null);
         if (material == null) {
             material = Material.BARRIER;
@@ -129,12 +132,12 @@ public final class UiInventoryRuntime implements Listener {
         ItemMeta meta = stack.getItemMeta();
         if (meta != null) {
             if (definition.name() != null && !definition.name().isBlank()) {
-                meta.displayName(UiTextFormatter.parse(definition.name()));
+                meta.displayName(formatter.parse(definition.name(), locale));
             }
             if (!definition.lore().isEmpty()) {
                 List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
                 for (String line : definition.lore()) {
-                    lore.add(UiTextFormatter.parse(line));
+                    lore.add(formatter.parse(line, locale));
                 }
                 meta.lore(lore);
             }

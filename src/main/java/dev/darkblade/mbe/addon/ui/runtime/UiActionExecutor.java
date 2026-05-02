@@ -17,9 +17,11 @@ import java.util.Objects;
 
 public final class UiActionExecutor {
     private final AddonLogger logger;
+    private final UiTextFormatter formatter;
 
-    public UiActionExecutor(AddonLogger logger) {
+    public UiActionExecutor(AddonLogger logger, UiTextFormatter formatter) {
         this.logger = Objects.requireNonNull(logger, "logger");
+        this.formatter = Objects.requireNonNull(formatter, "formatter");
     }
 
     public void execute(UiPanelModel.ActionDefinition action, Player player, MultiblockInstance instance, Map<String, Object> variables) {
@@ -104,22 +106,22 @@ public final class UiActionExecutor {
         String lower = trimmed.toLowerCase(Locale.ROOT);
         try {
             if (lower.startsWith("[msg]")) {
-                    Component message = UiTextFormatter.parse(trimmed.substring(5).trim());
+                    Component message = formatter.parse(trimmed.substring(5).trim(), player.locale());
                     player.sendMessage(message);
                     return;
                 }
                 if (lower.startsWith("[actionbar]")) {
-                    Component actionbar = UiTextFormatter.parse(trimmed.substring(11).trim());
+                    Component actionbar = formatter.parse(trimmed.substring(11).trim(), player.locale());
                     player.sendActionBar(actionbar);
                     return;
                 }
                 if (lower.startsWith("[title]")) {
-                    Component title = UiTextFormatter.parse(trimmed.substring(7).trim());
+                    Component title = formatter.parse(trimmed.substring(7).trim(), player.locale());
                     player.showTitle(Title.title(title, Component.empty()));
                     return;
                 }
                 if (lower.startsWith("[subtitle]")) {
-                    Component subtitle = UiTextFormatter.parse(trimmed.substring(10).trim());
+                    Component subtitle = formatter.parse(trimmed.substring(10).trim(), player.locale());
                     player.showTitle(Title.title(Component.empty(), subtitle));
                     return;
             }

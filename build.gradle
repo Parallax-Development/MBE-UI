@@ -10,18 +10,9 @@ base {
 version = '1.0.0'
 group = 'dev.darkblade.mbe.addon.ui'
 
-repositories {
-    mavenLocal()
-    mavenCentral()
-    maven {
-        name = 'papermc-repo'
-        url = 'https://repo.papermc.io/repository/maven-public/'
-    }
-}
-
 dependencies {
-    compileOnly "com.mbe:mbe-api:dev"
-    testImplementation "com.mbe:mbe-api:dev"
+    compileOnly "com.github.Parallax-Development:MultiBlockEngine:dev-SNAPSHOT"
+    testImplementation "com.github.Parallax-Development:MultiBlockEngine:dev-SNAPSHOT"
     compileOnly "io.papermc.paper:paper-api:1.20.4-R0.1-SNAPSHOT"
     testImplementation "io.papermc.paper:paper-api:1.20.4-R0.1-SNAPSHOT"
     testImplementation 'com.github.seeseemelk:MockBukkit-v1.20:3.93.2'
