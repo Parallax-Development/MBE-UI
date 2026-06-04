@@ -11,7 +11,8 @@ import dev.darkblade.mbe.addon.ui.runtime.UiGlobalBindingsConfig;
 import dev.darkblade.mbe.addon.ui.runtime.UiInventoryRuntime;
 import dev.darkblade.mbe.addon.ui.runtime.UiMultiblockListener;
 import dev.darkblade.mbe.addon.ui.runtime.UiPanelOpenService;
-import dev.darkblade.mbe.addon.ui.runtime.UiPanelRegistry;
+import dev.darkblade.mbe.addon.ui.runtime.UiPanelLoaderService;
+import dev.darkblade.mbe.addon.ui.runtime.UiPanelModelResolver;
 import dev.darkblade.mbe.api.addon.AddonContext;
 import dev.darkblade.mbe.api.addon.AddonException;
 import dev.darkblade.mbe.api.addon.MultiblockAddon;
@@ -43,7 +44,9 @@ public final class MbeUiAddon implements MultiblockAddon {
 
     private AddonContext context;
     private AddonLogger log;
-    private UiPanelRegistry registry;
+    private UiPanelLoaderService loader;
+    private UiPanelModelResolver modelResolver;
+    private PanelViewService panelViewService;
     private UiPanelYamlParser parser;
     private UiInventoryRuntime inventoryRuntime;
     private UiActionExecutor actionExecutor;
@@ -72,13 +75,15 @@ public final class MbeUiAddon implements MultiblockAddon {
         if (panelViewService == null) {
             throw new AddonException(ADDON_ID, "PanelViewService no disponible", null, true, AddonException.Phase.LOAD, "panel-view-service");
         }
-        this.registry = new UiPanelRegistry(panelViewService);
+        this.loader = new UiPanelLoaderService(panelViewService);
+        this.modelResolver = new UiPanelModelResolver(panelViewService);
+        this.panelViewService = panelViewService;
         this.parser = new UiPanelYamlParser();
         dev.darkblade.mbe.api.i18n.I18nService i18n = context.getService(dev.darkblade.mbe.api.i18n.I18nService.class);
         UiTextFormatter formatter = new UiTextFormatter(i18n);
         this.actionExecutor = new UiActionExecutor(log, formatter);
         InventoryCompatService inventoryCompatService = context.getService(InventoryCompatService.class);
-        this.inventoryRuntime = new UiInventoryRuntime(registry, actionExecutor, inventoryCompatService, formatter);
+        this.inventoryRuntime = new UiInventoryRuntime(modelResolver, actionExecutor, inventoryCompatService, formatter);
         this.panelsDirectory = context.getDataFolder().resolve("panels");
         this.globalBindingsPath = context.getDataFolder().resolve("global-bindings.yml");
         if (bindingCleanupListener != null) {
@@ -107,13 +112,13 @@ public final class MbeUiAddon implements MultiblockAddon {
         }
         PanelBindingLinkService linkService = context.getService(PanelBindingLinkService.class);
         if (linkService != null) {
-            autoBindOnFormListener = new UiAutoBindOnFormListener(globalBindings, registry, linkService, log);
+            autoBindOnFormListener = new UiAutoBindOnFormListener(globalBindings, modelResolver, linkService, log);
             context.registerListener(autoBindOnFormListener);
         } else {
             log.log(LogLevel.WARN, "mbe-ui no encontró PanelBindingLinkService; auto-link en ensamblado deshabilitado", null);
         }
 
-        UiCommandService service = new UiCommandService(registry, this::reloadPanels, inventoryRuntime);
+        UiCommandService service = new UiCommandService(loader, panelViewService, this::reloadPanels, inventoryRuntime);
         context.exposeService(MbeCommandService.class, service, ServicePriority.Normal);
         context.registerService(PanelOpenService.class, new UiPanelOpenService(inventoryRuntime));
 
@@ -126,7 +131,7 @@ public final class MbeUiAddon implements MultiblockAddon {
 
     @Override
     public void onEnable() throws AddonException {
-        UiPanelRegistry.UiPanelReloadReport report = reloadPanels();
+        UiPanelLoaderService.UiPanelReloadReport report = reloadPanels();
         if (log != null) {
             log.log(
                 LogLevel.INFO,
@@ -152,15 +157,15 @@ public final class MbeUiAddon implements MultiblockAddon {
             inventoryRuntime.clear();
         }
         if (registry != null) {
-            registry.clearRegistered();
+            loader.clearRegistered();
         }
         if (log != null) {
             log.log(LogLevel.INFO, "mbe-ui disabled", null);
         }
     }
 
-    private UiPanelRegistry.UiPanelReloadReport reloadPanels() {
-        UiPanelRegistry.UiPanelReloadReport report = registry.reload(panelsDirectory, parser);
+    private UiPanelLoaderService.UiPanelReloadReport reloadPanels() {
+        UiPanelLoaderService.UiPanelReloadReport report = loader.reload(panelsDirectory, parser);
         for (var entry : report.errors().entrySet()) {
             for (var issue : entry.getValue()) {
                 log.log(

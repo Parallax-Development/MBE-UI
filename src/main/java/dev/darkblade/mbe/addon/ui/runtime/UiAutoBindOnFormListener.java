@@ -15,11 +15,11 @@ import java.util.Objects;
 
 public final class UiAutoBindOnFormListener implements Listener {
     private final UiGlobalBindingsConfig config;
-    private final UiPanelRegistry panels;
+    private final UiPanelModelResolver panels;
     private final PanelBindingLinkService links;
     private final EngineLogger log;
 
-    public UiAutoBindOnFormListener(UiGlobalBindingsConfig config, UiPanelRegistry panels, PanelBindingLinkService links, EngineLogger log) {
+    public UiAutoBindOnFormListener(UiGlobalBindingsConfig config, UiPanelModelResolver panels, PanelBindingLinkService links, EngineLogger log) {
         this.config = Objects.requireNonNull(config, "config");
         this.panels = Objects.requireNonNull(panels, "panels");
         this.links = Objects.requireNonNull(links, "links");

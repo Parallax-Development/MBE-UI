@@ -1,7 +1,9 @@
 package dev.darkblade.mbe.addon.ui.runtime;
 
 import dev.darkblade.mbe.addon.ui.model.UiPanelModel;
+import dev.darkblade.mbe.addon.ui.runtime.UiPanelModelResolver;
 import dev.darkblade.mbe.api.compat.InventoryCompatService;
+import dev.darkblade.mbe.api.ui.runtime.PanelOpenService;
 import dev.darkblade.mbe.core.domain.MultiblockInstance;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -14,10 +16,14 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,23 +34,24 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
-public final class UiInventoryRuntime implements Listener {
-    private final UiPanelRegistry registry;
+public final class UiInventoryRuntime implements Listener, PanelOpenService {
+    private final UiPanelModelResolver modelResolver;
     private final UiActionExecutor actions;
     private final InventoryCompatService inventoryCompatService;
     private final UiTextFormatter formatter;
-    private final Map<UUID, OpenSession> sessionsByPlayer = new HashMap<>();
+    private final Map<Player, UiSession> sessions = new ConcurrentHashMap<>();
 
-    public UiInventoryRuntime(UiPanelRegistry registry, UiActionExecutor actions, InventoryCompatService inventoryCompatService, UiTextFormatter formatter) {
-        this.registry = Objects.requireNonNull(registry, "registry");
+    public UiInventoryRuntime(UiPanelModelResolver modelResolver, UiActionExecutor actions, InventoryCompatService inventoryCompatService, UiTextFormatter formatter) {
+        this.modelResolver = Objects.requireNonNull(modelResolver, "modelResolver");
         this.actions = Objects.requireNonNull(actions, "actions");
-        this.inventoryCompatService = inventoryCompatService;
+        this.inventoryCompatService = Objects.requireNonNull(inventoryCompatService, "inventoryCompatService");
         this.formatter = Objects.requireNonNull(formatter, "formatter");
     }
 
     public synchronized boolean open(Player player, String panelId, MultiblockInstance instance, Map<String, Object> variables) {
-        Optional<UiPanelModel.PanelDefinition> found = registry.get(panelId);
+        Optional<UiPanelModel.PanelDefinition> found = modelResolver.get(panelId);
         if (found.isEmpty()) {
             return false;
         }
