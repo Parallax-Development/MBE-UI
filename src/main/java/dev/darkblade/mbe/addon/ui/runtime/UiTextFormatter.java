@@ -10,6 +10,7 @@ import java.util.Locale;
 
 public final class UiTextFormatter {
     private static final LegacyComponentSerializer LEGACY_AMP = LegacyComponentSerializer.legacyAmpersand();
+    private static final LegacyComponentSerializer LEGACY_SECTION = LegacyComponentSerializer.legacySection();
     private static final MiniMessage MINI = MiniMessage.miniMessage();
 
     private final I18nService i18n;
@@ -20,6 +21,10 @@ public final class UiTextFormatter {
 
     public Component parse(String raw) {
         return parse(raw, null);
+    }
+
+    public String toLegacy(Component component) {
+        return LEGACY_SECTION.serialize(component);
     }
 
     public Component parse(String raw, Locale locale) {

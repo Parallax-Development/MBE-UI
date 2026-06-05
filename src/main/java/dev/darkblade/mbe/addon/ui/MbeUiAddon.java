@@ -102,7 +102,8 @@ public final class MbeUiAddon implements MultiblockAddon {
         this.globalBindings = loadGlobalBindings();
 
         context.registerListener(inventoryRuntime);
-        context.registerListener(new UiMultiblockListener(config, inventoryRuntime));
+        dev.darkblade.mbe.api.platform.PlatformService platformService = context.getService(dev.darkblade.mbe.api.platform.PlatformService.class);
+        context.registerListener(new UiMultiblockListener(config, inventoryRuntime, platformService));
         PanelBindingMutationService mutationService = context.getService(PanelBindingMutationService.class);
         if (mutationService != null) {
             bindingCleanupListener = new UiBindingCleanupListener(mutationService, log);
@@ -118,7 +119,7 @@ public final class MbeUiAddon implements MultiblockAddon {
             log.log(LogLevel.WARN, "mbe-ui no encontró PanelBindingLinkService; auto-link en ensamblado deshabilitado", null);
         }
 
-        UiCommandService service = new UiCommandService(loader, panelViewService, this::reloadPanels, inventoryRuntime);
+        UiCommandService service = new UiCommandService(loader, panelViewService, this::reloadPanels, inventoryRuntime, formatter);
         context.exposeService(MbeCommandService.class, service, ServicePriority.Normal);
         context.registerService(PanelOpenService.class, new UiPanelOpenService(inventoryRuntime));
 
@@ -156,7 +157,7 @@ public final class MbeUiAddon implements MultiblockAddon {
         if (inventoryRuntime != null) {
             inventoryRuntime.clear();
         }
-        if (registry != null) {
+        if (loader != null) {
             loader.clearRegistered();
         }
         if (log != null) {

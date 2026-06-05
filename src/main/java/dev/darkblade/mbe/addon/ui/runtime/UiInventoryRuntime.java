@@ -41,13 +41,18 @@ public final class UiInventoryRuntime implements Listener, PanelOpenService {
     private final UiActionExecutor actions;
     private final InventoryCompatService inventoryCompatService;
     private final UiTextFormatter formatter;
-    private final Map<Player, UiSession> sessions = new ConcurrentHashMap<>();
+    private final Map<UUID, OpenSession> sessionsByPlayer = new ConcurrentHashMap<>();
 
     public UiInventoryRuntime(UiPanelModelResolver modelResolver, UiActionExecutor actions, InventoryCompatService inventoryCompatService, UiTextFormatter formatter) {
         this.modelResolver = Objects.requireNonNull(modelResolver, "modelResolver");
         this.actions = Objects.requireNonNull(actions, "actions");
         this.inventoryCompatService = Objects.requireNonNull(inventoryCompatService, "inventoryCompatService");
         this.formatter = Objects.requireNonNull(formatter, "formatter");
+    }
+
+    @Override
+    public boolean openPanel(Player player, String panelId) {
+        return open(player, panelId, null, java.util.Map.of());
     }
 
     public synchronized boolean open(Player player, String panelId, MultiblockInstance instance, Map<String, Object> variables) {
@@ -58,14 +63,14 @@ public final class UiInventoryRuntime implements Listener, PanelOpenService {
         UiPanelModel.PanelDefinition raw = found.get();
         if (!(raw instanceof UiPanelModel.InventoryPanelDefinition panel)) {
             actions.execute(raw.openAction(), player, instance, variables == null ? Map.of() : variables);
-            player.sendMessage(Component.text("Panel " + panelId + " cargado (" + raw.panelType().name().toLowerCase(Locale.ROOT) + "), sin renderer interactivo en esta implementación.", NamedTextColor.YELLOW));
+            player.sendMessage(formatter.toLegacy(Component.text("Panel " + panelId + " cargado (" + raw.panelType().name().toLowerCase(Locale.ROOT) + "), sin renderer interactivo en esta implementación.", NamedTextColor.YELLOW)));
             return true;
         }
 
         int size = Math.max(9, panel.rows() * 9);
         String title = panel.title() == null ? "Menu" : panel.title();
-        Locale locale = player.locale();
-        Inventory inventory = Bukkit.createInventory(player, size, formatter.parse(title, locale));
+        Locale locale = null;
+        Inventory inventory = Bukkit.createInventory(player, size, formatter.toLegacy(formatter.parse(title, locale)));
 
         Map<String, ItemStack> prepared = new HashMap<>();
         for (Map.Entry<String, UiPanelModel.ItemDefinition> entry : panel.items().entrySet()) {
@@ -139,14 +144,14 @@ public final class UiInventoryRuntime implements Listener, PanelOpenService {
         ItemMeta meta = stack.getItemMeta();
         if (meta != null) {
             if (definition.name() != null && !definition.name().isBlank()) {
-                meta.displayName(formatter.parse(definition.name(), locale));
+                meta.setDisplayName(formatter.toLegacy(formatter.parse(definition.name(), locale)));
             }
             if (!definition.lore().isEmpty()) {
-                List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
+                List<String> lore = new ArrayList<>();
                 for (String line : definition.lore()) {
-                    lore.add(formatter.parse(line, locale));
+                    lore.add(formatter.toLegacy(formatter.parse(line, locale)));
                 }
-                meta.lore(lore);
+                meta.setLore(lore);
             }
             if (!definition.attributes()) {
                 meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);

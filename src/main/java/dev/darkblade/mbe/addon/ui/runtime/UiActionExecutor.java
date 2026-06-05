@@ -11,6 +11,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
+import java.util.Map;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -106,23 +107,23 @@ public final class UiActionExecutor {
         String lower = trimmed.toLowerCase(Locale.ROOT);
         try {
             if (lower.startsWith("[msg]")) {
-                    Component message = formatter.parse(trimmed.substring(5).trim(), player.locale());
+                    String message = formatter.toLegacy(formatter.parse(trimmed.substring(5).trim(), null));
                     player.sendMessage(message);
                     return;
                 }
                 if (lower.startsWith("[actionbar]")) {
-                    Component actionbar = formatter.parse(trimmed.substring(11).trim(), player.locale());
-                    player.sendActionBar(actionbar);
+                    String actionbar = formatter.toLegacy(formatter.parse(trimmed.substring(11).trim(), null));
+                    player.spigot().sendMessage(net.md_5.bungee.api.ChatMessageType.ACTION_BAR, net.md_5.bungee.api.chat.TextComponent.fromLegacyText(actionbar));
                     return;
                 }
                 if (lower.startsWith("[title]")) {
-                    Component title = formatter.parse(trimmed.substring(7).trim(), player.locale());
-                    player.showTitle(Title.title(title, Component.empty()));
+                    String title = formatter.toLegacy(formatter.parse(trimmed.substring(7).trim(), null));
+                    player.sendTitle(title, "", 10, 70, 20);
                     return;
                 }
                 if (lower.startsWith("[subtitle]")) {
-                    Component subtitle = formatter.parse(trimmed.substring(10).trim(), player.locale());
-                    player.showTitle(Title.title(Component.empty(), subtitle));
+                    String subtitle = formatter.toLegacy(formatter.parse(trimmed.substring(10).trim(), null));
+                    player.sendTitle("", subtitle, 10, 70, 20);
                     return;
             }
             if (lower.startsWith("[console]")) {

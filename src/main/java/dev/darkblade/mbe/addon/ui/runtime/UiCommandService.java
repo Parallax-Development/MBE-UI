@@ -3,7 +3,6 @@ package dev.darkblade.mbe.addon.ui.runtime;
 import dev.darkblade.mbe.addon.ui.model.UiPanelModel;
 import dev.darkblade.mbe.api.ui.PanelViewService;
 import dev.darkblade.mbe.addon.ui.runtime.UiPanelLoaderService;
-import dev.darkblade.mbe.api.command.CommandResult;
 import dev.darkblade.mbe.api.command.MbeCommandService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -22,12 +21,18 @@ public final class UiCommandService implements MbeCommandService {
     private final PanelViewService panelViewService;
     private final Supplier<UiPanelLoaderService.UiPanelReloadReport> reloadAction;
     private final UiInventoryRuntime runtime;
+    private final UiTextFormatter formatter;
 
-    public UiCommandService(UiPanelLoaderService loader, PanelViewService panelViewService, Supplier<UiPanelLoaderService.UiPanelReloadReport> reloadAction, UiInventoryRuntime runtime) {
+    public UiCommandService(UiPanelLoaderService loader, PanelViewService panelViewService, Supplier<UiPanelLoaderService.UiPanelReloadReport> reloadAction, UiInventoryRuntime runtime, UiTextFormatter formatter) {
         this.loader = Objects.requireNonNull(loader, "loader");
         this.panelViewService = Objects.requireNonNull(panelViewService, "panelViewService");
         this.reloadAction = Objects.requireNonNull(reloadAction, "reloadAction");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
+        this.formatter = Objects.requireNonNull(formatter, "formatter");
+    }
+
+    private void send(CommandSender sender, Component component) {
+        sender.sendMessage(formatter.toLegacy(component));
     }
 
     @Override
@@ -59,14 +64,14 @@ public final class UiCommandService implements MbeCommandService {
 
     @Override
     public void info(CommandSender sender, List<String> args) {
-        sender.sendMessage(Component.text("Servicio: ui", NamedTextColor.YELLOW));
-        sender.sendMessage(Component.text("Paneles cargados: " + panelViewService.getAllPanels().size(), NamedTextColor.GRAY));
-        sender.sendMessage(Component.text("Paneles con error: " + loader.failures().size(), NamedTextColor.GRAY));
+        send(sender, Component.text("Servicio: ui", NamedTextColor.YELLOW));
+        send(sender, Component.text("Paneles cargados: " + panelViewService.getAllPanels().size(), NamedTextColor.GRAY));
+        send(sender, Component.text("Paneles con error: " + loader.failures().size(), NamedTextColor.GRAY));
         if (!args.isEmpty() && "errors".equalsIgnoreCase(args.getFirst())) {
             for (var entry : loader.failures().entrySet()) {
-                sender.sendMessage(Component.text("- " + entry.getKey(), NamedTextColor.RED));
+                send(sender, Component.text("- " + entry.getKey(), NamedTextColor.RED));
                 for (var issue : entry.getValue()) {
-                    sender.sendMessage(Component.text("  " + issue.path() + ": " + issue.message(), NamedTextColor.GRAY));
+                    send(sender, Component.text("  " + issue.path() + ": " + issue.message(), NamedTextColor.GRAY));
                 }
             }
         }
@@ -75,7 +80,7 @@ public final class UiCommandService implements MbeCommandService {
     @Override
     public void execute(CommandSender sender, List<String> args) {
         if (args.isEmpty()) {
-            sender.sendMessage(Component.text("Acción requerida: list | reload | open", NamedTextColor.RED));
+            send(sender, Component.text("Acción requerida: list | reload | open", NamedTextColor.RED));
             return;
         }
         String action = args.getFirst().toLowerCase(Locale.ROOT);
@@ -83,7 +88,7 @@ public final class UiCommandService implements MbeCommandService {
             case "list" -> executeList(sender);
             case "reload" -> executeReload(sender);
             case "open" -> executeOpen(sender, args);
-            default -> sender.sendMessage(Component.text("Acción no soportada: " + action, NamedTextColor.RED));
+            default -> send(sender, Component.text("Acción no soportada: " + action, NamedTextColor.RED));
         }
     }
 
@@ -114,23 +119,23 @@ public final class UiCommandService implements MbeCommandService {
 
     private void executeList(CommandSender sender) {
         List<String> ids = panelViewService.getRegisteredPanelIds();
-        sender.sendMessage(Component.text("Paneles (" + ids.size() + "):", NamedTextColor.YELLOW));
+        send(sender, Component.text("Paneles (" + ids.size() + "):", NamedTextColor.YELLOW));
         for (String id : ids) {
-            sender.sendMessage(Component.text("- " + id, NamedTextColor.GRAY));
+            send(sender, Component.text("- " + id, NamedTextColor.GRAY));
         }
     }
 
     private void executeReload(CommandSender sender) {
         UiPanelLoaderService.UiPanelReloadReport report = reloadAction.get();
-        sender.sendMessage(Component.text("Reload UI completado", NamedTextColor.GREEN));
-        sender.sendMessage(Component.text("Archivos: " + report.scannedFiles(), NamedTextColor.GRAY));
-        sender.sendMessage(Component.text("Cargados: " + report.loadedPanels(), NamedTextColor.GRAY));
-        sender.sendMessage(Component.text("Errores: " + report.failedPanels(), NamedTextColor.GRAY));
+        send(sender, Component.text("Reload UI completado", NamedTextColor.GREEN));
+        send(sender, Component.text("Archivos: " + report.scannedFiles(), NamedTextColor.GRAY));
+        send(sender, Component.text("Cargados: " + report.loadedPanels(), NamedTextColor.GRAY));
+        send(sender, Component.text("Errores: " + report.failedPanels(), NamedTextColor.GRAY));
     }
 
     private void executeOpen(CommandSender sender, List<String> args) {
         if (args.size() < 2) {
-            sender.sendMessage(Component.text("Uso: /mbe services call ui execute open <panelId> [player]", NamedTextColor.RED));
+            send(sender, Component.text("Uso: /mbe services call ui execute open <panelId> [player]", NamedTextColor.RED));
             return;
         }
         String panelId = args.get(1);
@@ -138,21 +143,21 @@ public final class UiCommandService implements MbeCommandService {
         if (args.size() >= 3) {
             target = Bukkit.getPlayerExact(args.get(2));
             if (target == null) {
-                sender.sendMessage(Component.text("Jugador no encontrado.", NamedTextColor.RED));
+                send(sender, Component.text("Jugador no encontrado.", NamedTextColor.RED));
                 return;
             }
         } else if (sender instanceof Player player) {
             target = player;
         } else {
-            sender.sendMessage(Component.text("Debes indicar un jugador desde consola.", NamedTextColor.RED));
+            send(sender, Component.text("Debes indicar un jugador desde consola.", NamedTextColor.RED));
             return;
         }
-        boolean opened = inventoryRuntime.open(target, panelId, null, java.util.Map.of());
+        boolean opened = runtime.open(target, panelId, null, java.util.Map.of());
         if (!opened) {
-            sender.sendMessage(Component.text("Panel no encontrado o no es de tipo inventory: " + panelId, NamedTextColor.RED));
+            send(sender, Component.text("Panel no encontrado o no es de tipo inventory: " + panelId, NamedTextColor.RED));
             return;
         }
-        sender.sendMessage(Component.text("Panel abierto: " + panelId + " -> " + target.getName(), NamedTextColor.GREEN));
+        send(sender, Component.text("Panel abierto: " + panelId + " -> " + target.getName(), NamedTextColor.GREEN));
     }
 
     @FunctionalInterface

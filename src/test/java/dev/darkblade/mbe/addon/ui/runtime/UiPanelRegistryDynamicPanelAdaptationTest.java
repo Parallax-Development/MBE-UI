@@ -23,7 +23,7 @@ class UiPanelRegistryDynamicPanelAdaptationTest {
     @Test
     void adaptsGenericRuntimePanelIntoInventoryModelForRendering() {
         InMemoryPanelViewService panelViewService = new InMemoryPanelViewService();
-        UiPanelRegistry registry = new UiPanelRegistry(panelViewService);
+        UiPanelModelResolver resolver = new UiPanelModelResolver(panelViewService);
 
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("title", "crafting_station");
@@ -33,7 +33,7 @@ class UiPanelRegistryDynamicPanelAdaptationTest {
         properties.put("icon-name", "crafting_station");
         panelViewService.registerPanel("crafting_station", new PanelDefinition("crafting_station", new PanelLayout(properties), Map.of()));
 
-        Optional<UiPanelModel.PanelDefinition> resolved = registry.get("crafting_station");
+        Optional<UiPanelModel.PanelDefinition> resolved = resolver.get("crafting_station");
         assertTrue(resolved.isPresent());
         UiPanelModel.InventoryPanelDefinition panel = assertInstanceOf(UiPanelModel.InventoryPanelDefinition.class, resolved.orElseThrow());
         assertEquals("crafting_station", panel.id());
