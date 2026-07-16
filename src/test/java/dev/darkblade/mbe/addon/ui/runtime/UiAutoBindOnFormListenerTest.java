@@ -10,6 +10,8 @@ import dev.darkblade.mbe.api.ui.PanelViewService;
 import dev.darkblade.mbe.api.ui.binding.PanelBindingLinkService;
 import dev.darkblade.mbe.api.ui.runtime.PanelDefinition;
 import dev.darkblade.mbe.api.ui.runtime.PanelId;
+import dev.darkblade.mbe.api.event.EventBusService;
+import dev.darkblade.mbe.api.event.MBEEvent;
 import dev.darkblade.mbe.core.domain.BlockMatcher;
 import dev.darkblade.mbe.core.domain.DisplayNameConfig;
 import dev.darkblade.mbe.core.domain.MultiblockInstance;
@@ -76,7 +78,7 @@ final class UiAutoBindOnFormListenerTest {
             public void log(LogLevel level, String message, Throwable throwable, LogKv... fields) {
             }
         };
-        UiAutoBindOnFormListener listener = new UiAutoBindOnFormListener(config, modelResolver, links, logger);
+        UiAutoBindOnFormListener listener = new UiAutoBindOnFormListener(new DummyEventBus(), config, modelResolver, links, logger);
 
         MultiblockType type = createType("test_machine");
         MultiblockInstance instance = new MultiblockInstance(type, world.getBlockAt(10, 64, 10).getLocation(), BlockFace.NORTH);
@@ -147,5 +149,16 @@ final class UiAutoBindOnFormListenerTest {
         @Override
         public void openPanel(org.bukkit.entity.Player player, String panelId) {
         }
+    }
+
+    private static final class DummyEventBus implements EventBusService {
+        @Override
+        public void publish(MBEEvent event) {}
+
+        @Override
+        public <T extends MBEEvent> void subscribe(Class<T> eventClass, java.util.function.Consumer<T> listener) {}
+
+        @Override
+        public <T extends MBEEvent> void unsubscribe(Class<T> eventClass, java.util.function.Consumer<T> listener) {}
     }
 }
