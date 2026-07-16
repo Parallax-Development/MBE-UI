@@ -7,26 +7,24 @@ import dev.darkblade.mbe.api.logging.LogLevel;
 import dev.darkblade.mbe.api.ui.binding.PanelBindingLinkService;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
+import dev.darkblade.mbe.api.event.EventBusService;
 
 import java.util.Objects;
 
-public final class UiAutoBindOnFormListener implements Listener {
+public final class UiAutoBindOnFormListener {
     private final UiGlobalBindingsConfig config;
     private final UiPanelModelResolver panels;
     private final PanelBindingLinkService links;
     private final EngineLogger log;
 
-    public UiAutoBindOnFormListener(UiGlobalBindingsConfig config, UiPanelModelResolver panels, PanelBindingLinkService links, EngineLogger log) {
+    public UiAutoBindOnFormListener(EventBusService eventBus, UiGlobalBindingsConfig config, UiPanelModelResolver panels, PanelBindingLinkService links, EngineLogger log) {
         this.config = Objects.requireNonNull(config, "config");
         this.panels = Objects.requireNonNull(panels, "panels");
         this.links = Objects.requireNonNull(links, "links");
         this.log = Objects.requireNonNull(log, "log");
+        eventBus.subscribe(MultiblockFormEvent.class, this::onMultiblockForm);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMultiblockForm(MultiblockFormEvent event) {
         if (event == null || event.getMultiblock() == null || event.getMultiblock().type() == null) {
             return;

@@ -14,6 +14,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
+import dev.darkblade.mbe.api.event.EventBusService;
 
 import java.util.Objects;
 
@@ -21,12 +22,12 @@ public final class UiBindingCleanupListener implements Listener {
     private final PanelBindingMutationService bindings;
     private final EngineLogger log;
 
-    public UiBindingCleanupListener(PanelBindingMutationService bindings, EngineLogger log) {
+    public UiBindingCleanupListener(EventBusService eventBus, PanelBindingMutationService bindings, EngineLogger log) {
         this.bindings = Objects.requireNonNull(bindings, "bindings");
         this.log = Objects.requireNonNull(log, "log");
+        eventBus.subscribe(MultiblockBreakEvent.class, this::onMultiblockBreak);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMultiblockBreak(MultiblockBreakEvent event) {
         if (event == null || event.getMultiblock() == null || event.getMultiblock().anchorLocation() == null) {
             return;

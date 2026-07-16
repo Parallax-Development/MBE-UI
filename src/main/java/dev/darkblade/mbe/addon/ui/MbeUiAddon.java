@@ -56,6 +56,7 @@ public final class MbeUiAddon implements MultiblockAddon {
     private Path globalBindingsPath;
     private UiBindingCleanupListener bindingCleanupListener;
     private UiAutoBindOnFormListener autoBindOnFormListener;
+    private UiMultiblockListener multiblockListener;
 
     @Override
     public String getId() {
@@ -91,8 +92,10 @@ public final class MbeUiAddon implements MultiblockAddon {
             bindingCleanupListener = null;
         }
         if (autoBindOnFormListener != null) {
-            HandlerList.unregisterAll(autoBindOnFormListener);
             autoBindOnFormListener = null;
+        }
+        if (multiblockListener != null) {
+            multiblockListener = null;
         }
 
         ensureDirectories();
@@ -103,18 +106,18 @@ public final class MbeUiAddon implements MultiblockAddon {
 
         context.registerListener(inventoryRuntime);
         dev.darkblade.mbe.api.platform.PlatformService platformService = context.getService(dev.darkblade.mbe.api.platform.PlatformService.class);
-        context.registerListener(new UiMultiblockListener(config, inventoryRuntime, platformService));
+        dev.darkblade.mbe.api.event.EventBusService eventBus = context.getService(dev.darkblade.mbe.api.event.EventBusService.class);
+        multiblockListener = new UiMultiblockListener(eventBus, config, inventoryRuntime, platformService);
         PanelBindingMutationService mutationService = context.getService(PanelBindingMutationService.class);
         if (mutationService != null) {
-            bindingCleanupListener = new UiBindingCleanupListener(mutationService, log);
+            bindingCleanupListener = new UiBindingCleanupListener(eventBus, mutationService, log);
             context.registerListener(bindingCleanupListener);
         } else {
             log.log(LogLevel.WARN, "mbe-ui no encontró PanelBindingMutationService; cleanup automático de links deshabilitado", null);
         }
         PanelBindingLinkService linkService = context.getService(PanelBindingLinkService.class);
         if (linkService != null) {
-            autoBindOnFormListener = new UiAutoBindOnFormListener(globalBindings, modelResolver, linkService, log);
-            context.registerListener(autoBindOnFormListener);
+            autoBindOnFormListener = new UiAutoBindOnFormListener(eventBus, globalBindings, modelResolver, linkService, log);
         } else {
             log.log(LogLevel.WARN, "mbe-ui no encontró PanelBindingLinkService; auto-link en ensamblado deshabilitado", null);
         }
@@ -151,8 +154,10 @@ public final class MbeUiAddon implements MultiblockAddon {
             bindingCleanupListener = null;
         }
         if (autoBindOnFormListener != null) {
-            HandlerList.unregisterAll(autoBindOnFormListener);
             autoBindOnFormListener = null;
+        }
+        if (multiblockListener != null) {
+            multiblockListener = null;
         }
         if (inventoryRuntime != null) {
             inventoryRuntime.clear();

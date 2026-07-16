@@ -1,28 +1,26 @@
 package dev.darkblade.mbe.addon.ui.runtime;
 
 import dev.darkblade.mbe.api.event.MultiblockInteractEvent;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
 import org.bukkit.entity.Player;
 import dev.darkblade.mbe.api.service.interaction.InteractionType;
 import dev.darkblade.mbe.api.platform.PlatformService;
+import dev.darkblade.mbe.api.event.EventBusService;
 
 import java.util.Map;
 import java.util.Objects;
 
-public final class UiMultiblockListener implements Listener {
+public final class UiMultiblockListener {
     private final UiAddonConfig config;
     private final UiInventoryRuntime inventoryRuntime;
     private final PlatformService platformService;
 
-    public UiMultiblockListener(UiAddonConfig config, UiInventoryRuntime inventoryRuntime, PlatformService platformService) {
+    public UiMultiblockListener(EventBusService eventBus, UiAddonConfig config, UiInventoryRuntime inventoryRuntime, PlatformService platformService) {
         this.config = Objects.requireNonNull(config, "config");
         this.inventoryRuntime = Objects.requireNonNull(inventoryRuntime, "inventoryRuntime");
         this.platformService = Objects.requireNonNull(platformService, "platformService");
+        eventBus.subscribe(MultiblockInteractEvent.class, this::onMultiblockInteract);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onMultiblockInteract(MultiblockInteractEvent event) {
         if (!config.openOnInteract()) {
             return;
