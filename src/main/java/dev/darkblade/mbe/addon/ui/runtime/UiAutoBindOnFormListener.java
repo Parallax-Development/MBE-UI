@@ -29,7 +29,7 @@ public final class UiAutoBindOnFormListener {
         if (event == null || event.getMultiblock() == null || event.getMultiblock().type() == null) {
             return;
         }
-        String multiblockId = event.getMultiblock().type().id();
+        String multiblockId = event.getMultiblock().type().id().toString();
         UiGlobalBindingsConfig.BindingRule rule = config.ruleFor(multiblockId).orElse(null);
         if (rule == null || !rule.autoLink()) {
             return;

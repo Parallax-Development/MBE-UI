@@ -152,6 +152,7 @@ final class UiAutoBindOnFormListenerTest {
     }
 
     private static final class DummyEventBus implements EventBusService {
+		@Override public String getServiceId() { return "EventBusService"; }
         @Override
         public void publish(MBEEvent event) {}
 

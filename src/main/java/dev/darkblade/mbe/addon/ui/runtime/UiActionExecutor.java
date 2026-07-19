@@ -88,7 +88,7 @@ public final class UiActionExecutor {
         String result = input
             .replace("%player_name%", player.getName())
             .replace("%player_uuid%", player.getUniqueId().toString())
-            .replace("%multiblock_id%", instance == null || instance.type() == null ? "" : instance.type().id());
+            .replace("%multiblock_id%", instance == null || instance.type() == null ? "" : instance.type().id().toString());
         if (variables != null) {
             for (Map.Entry<String, Object> entry : variables.entrySet()) {
                 String key = entry.getKey();

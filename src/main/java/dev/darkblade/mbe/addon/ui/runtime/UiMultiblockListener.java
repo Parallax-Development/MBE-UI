@@ -28,7 +28,7 @@ public final class UiMultiblockListener {
         if (event.getAction() != InteractionType.RIGHT_CLICK_BLOCK) {
             return;
         }
-        String multiblockId = event.getMultiblock().type().id();
+        String multiblockId = event.getMultiblock().type().id().toString();
         String panelId = config.resolvePanelId(multiblockId);
         if (panelId == null || panelId.isBlank()) {
             return;
