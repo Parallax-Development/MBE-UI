@@ -17,7 +17,7 @@ import dev.darkblade.mbe.api.addon.AddonContext;
 import dev.darkblade.mbe.api.addon.AddonException;
 import dev.darkblade.mbe.api.addon.MultiblockAddon;
 import dev.darkblade.mbe.api.compat.InventoryCompatService;
-import dev.darkblade.mbe.api.command.MbeCommandService;
+
 import dev.darkblade.mbe.api.logging.AddonLogger;
 import dev.darkblade.mbe.api.logging.LogKv;
 import dev.darkblade.mbe.api.logging.LogLevel;
@@ -123,7 +123,10 @@ public final class MbeUiAddon implements MultiblockAddon {
         }
 
         UiCommandService service = new UiCommandService(loader, panelViewService, this::reloadPanels, inventoryRuntime, formatter);
-        context.exposeService(MbeCommandService.class, service, ServicePriority.Normal);
+        dev.darkblade.mbe.api.command.CommandRegistrationService cmdRegistry = context.getService(dev.darkblade.mbe.api.command.CommandRegistrationService.class);
+        if (cmdRegistry != null) {
+            cmdRegistry.registerCommandClass(service);
+        }
         context.registerService(PanelOpenService.class, new UiPanelOpenService(inventoryRuntime));
 
         log.log(
