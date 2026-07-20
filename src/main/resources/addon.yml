@@ -1,4 +1,4 @@
-id: mbe-ui
+id: mbe:ui
 name: MBE UI
 version: ${version}
 api: 1
