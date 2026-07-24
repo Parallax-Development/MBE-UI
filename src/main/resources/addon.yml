@@ -5,3 +5,5 @@ api: 1
 main: dev.darkblade.mbe.addon.ui.MbeUiAddon
 dependencies: []
 soft-dependencies: []
+capabilities:
+  - mbe-core:ui

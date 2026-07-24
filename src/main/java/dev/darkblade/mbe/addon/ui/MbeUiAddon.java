@@ -40,7 +40,7 @@ import java.util.Objects;
 
 public final class MbeUiAddon implements MultiblockAddon {
     private static final String ADDON_ID = "mbe-ui";
-    private final String version = resolveVersion();
+    private final String version = "1.0.0";
 
     private AddonContext context;
     private AddonLogger log;
@@ -74,7 +74,8 @@ public final class MbeUiAddon implements MultiblockAddon {
         this.log = context.getLogger();
         PanelViewService panelViewService = context.getService(PanelViewService.class);
         if (panelViewService == null) {
-            throw new AddonException(ADDON_ID, "PanelViewService no disponible", null, true, AddonException.Phase.LOAD, "panel-view-service");
+            throw new AddonException(ADDON_ID, "PanelViewService no disponible", null, true, AddonException.Phase.LOAD,
+                    "panel-view-service");
         }
         this.loader = new UiPanelLoaderService(panelViewService);
         this.modelResolver = new UiPanelModelResolver(panelViewService);
@@ -84,7 +85,8 @@ public final class MbeUiAddon implements MultiblockAddon {
         UiTextFormatter formatter = new UiTextFormatter(i18n);
         this.actionExecutor = new UiActionExecutor(log, formatter);
         InventoryCompatService inventoryCompatService = context.getService(InventoryCompatService.class);
-        this.inventoryRuntime = new UiInventoryRuntime(modelResolver, actionExecutor, inventoryCompatService, formatter);
+        this.inventoryRuntime = new UiInventoryRuntime(modelResolver, actionExecutor, inventoryCompatService,
+                formatter);
         this.panelsDirectory = context.getDataFolder().resolve("panels");
         this.globalBindingsPath = context.getDataFolder().resolve("global-bindings.yml");
         if (bindingCleanupListener != null) {
@@ -105,35 +107,41 @@ public final class MbeUiAddon implements MultiblockAddon {
         this.globalBindings = loadGlobalBindings();
 
         context.registerListener(inventoryRuntime);
-        dev.darkblade.mbe.api.platform.PlatformService platformService = context.getService(dev.darkblade.mbe.api.platform.PlatformService.class);
-        dev.darkblade.mbe.api.event.EventBusService eventBus = context.getService(dev.darkblade.mbe.api.event.EventBusService.class);
+        dev.darkblade.mbe.api.platform.PlatformService platformService = context
+                .getService(dev.darkblade.mbe.api.platform.PlatformService.class);
+        dev.darkblade.mbe.api.event.EventBusService eventBus = context
+                .getService(dev.darkblade.mbe.api.event.EventBusService.class);
         multiblockListener = new UiMultiblockListener(eventBus, config, inventoryRuntime, platformService);
         PanelBindingMutationService mutationService = context.getService(PanelBindingMutationService.class);
         if (mutationService != null) {
             bindingCleanupListener = new UiBindingCleanupListener(eventBus, mutationService, log);
             context.registerListener(bindingCleanupListener);
         } else {
-            log.log(LogLevel.WARN, "mbe-ui no encontró PanelBindingMutationService; cleanup automático de links deshabilitado", null);
+            log.log(LogLevel.WARN,
+                    "mbe-ui no encontró PanelBindingMutationService; cleanup automático de links deshabilitado", null);
         }
         PanelBindingLinkService linkService = context.getService(PanelBindingLinkService.class);
         if (linkService != null) {
-            autoBindOnFormListener = new UiAutoBindOnFormListener(eventBus, globalBindings, modelResolver, linkService, log);
+            autoBindOnFormListener = new UiAutoBindOnFormListener(eventBus, globalBindings, modelResolver, linkService,
+                    log);
         } else {
-            log.log(LogLevel.WARN, "mbe-ui no encontró PanelBindingLinkService; auto-link en ensamblado deshabilitado", null);
+            log.log(LogLevel.WARN, "mbe-ui no encontró PanelBindingLinkService; auto-link en ensamblado deshabilitado",
+                    null);
         }
 
-        UiCommandService service = new UiCommandService(loader, panelViewService, this::reloadPanels, inventoryRuntime, formatter);
-        dev.darkblade.mbe.api.command.CommandRegistrationService cmdRegistry = context.getService(dev.darkblade.mbe.api.command.CommandRegistrationService.class);
+        UiCommandService service = new UiCommandService(loader, panelViewService, this::reloadPanels, inventoryRuntime,
+                formatter);
+        dev.darkblade.mbe.api.command.CommandRegistrationService cmdRegistry = context
+                .getService(dev.darkblade.mbe.api.command.CommandRegistrationService.class);
         if (cmdRegistry != null) {
             cmdRegistry.registerCommandClass(service);
         }
         context.registerService(PanelOpenService.class, new UiPanelOpenService(inventoryRuntime));
 
         log.log(
-            LogLevel.INFO,
-            "mbe-ui loaded",
-            null
-        );
+                LogLevel.INFO,
+                "mbe-ui loaded",
+                null);
     }
 
     @Override
@@ -141,12 +149,11 @@ public final class MbeUiAddon implements MultiblockAddon {
         UiPanelLoaderService.UiPanelReloadReport report = reloadPanels();
         if (log != null) {
             log.log(
-                LogLevel.INFO,
-                "mbe-ui enabled",
-                null,
-                LogKv.kv("loadedPanels", report.loadedPanels()),
-                LogKv.kv("failedPanels", report.failedPanels())
-            );
+                    LogLevel.INFO,
+                    "mbe-ui enabled",
+                    null,
+                    LogKv.kv("loadedPanels", report.loadedPanels()),
+                    LogKv.kv("failedPanels", report.failedPanels()));
         }
     }
 
@@ -178,13 +185,12 @@ public final class MbeUiAddon implements MultiblockAddon {
         for (var entry : report.errors().entrySet()) {
             for (var issue : entry.getValue()) {
                 log.log(
-                    LogLevel.WARN,
-                    "mbe-ui panel validation",
-                    null,
-                    LogKv.kv("panel", entry.getKey()),
-                    LogKv.kv("path", issue.path()),
-                    LogKv.kv("message", issue.message())
-                );
+                        LogLevel.WARN,
+                        "mbe-ui panel validation",
+                        null,
+                        LogKv.kv("panel", entry.getKey()),
+                        LogKv.kv("path", issue.path()),
+                        LogKv.kv("message", issue.message()));
             }
         }
         return report;
@@ -195,7 +201,8 @@ public final class MbeUiAddon implements MultiblockAddon {
             Files.createDirectories(context.getDataFolder());
             Files.createDirectories(panelsDirectory);
         } catch (IOException ex) {
-            throw new AddonException(ADDON_ID, "No se pudo preparar el directorio de datos", ex, true, AddonException.Phase.LOAD, "data-folder");
+            throw new AddonException(ADDON_ID, "No se pudo preparar el directorio de datos", ex, true,
+                    AddonException.Phase.LOAD, "data-folder");
         }
     }
 
@@ -210,7 +217,8 @@ public final class MbeUiAddon implements MultiblockAddon {
             }
             Files.copy(in, example);
         } catch (IOException ex) {
-            throw new AddonException(ADDON_ID, "No se pudo crear panel de ejemplo", ex, false, AddonException.Phase.LOAD, "default-panel");
+            throw new AddonException(ADDON_ID, "No se pudo crear panel de ejemplo", ex, false,
+                    AddonException.Phase.LOAD, "default-panel");
         }
     }
 
@@ -224,7 +232,8 @@ public final class MbeUiAddon implements MultiblockAddon {
             }
             Files.copy(in, globalBindingsPath);
         } catch (IOException ex) {
-            throw new AddonException(ADDON_ID, "No se pudo crear global-bindings.yml", ex, false, AddonException.Phase.LOAD, "global-bindings");
+            throw new AddonException(ADDON_ID, "No se pudo crear global-bindings.yml", ex, false,
+                    AddonException.Phase.LOAD, "global-bindings");
         }
     }
 
@@ -245,7 +254,8 @@ public final class MbeUiAddon implements MultiblockAddon {
             if (in == null) {
                 return "dev";
             }
-            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+            YamlConfiguration yaml = YamlConfiguration
+                    .loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
             String value = yaml.getString("version");
             if (value == null || value.isBlank()) {
                 return "dev";
