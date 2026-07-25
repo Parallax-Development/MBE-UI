@@ -92,7 +92,7 @@ final class UiAutoBindOnFormListenerTest {
     private MultiblockType createType(String id) {
         BlockMatcher matcher = block -> true;
         return new MultiblockType(
-                id,
+                dev.darkblade.mbe.api.util.NamespacedKey.parse(id),
                 "1.0.0",
                 new Vector(0, 0, 0),
                 matcher,
