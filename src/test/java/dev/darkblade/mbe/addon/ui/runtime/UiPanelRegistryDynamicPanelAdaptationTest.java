@@ -23,7 +23,8 @@ class UiPanelRegistryDynamicPanelAdaptationTest {
     @Test
     void adaptsGenericRuntimePanelIntoInventoryModelForRendering() {
         InMemoryPanelViewService panelViewService = new InMemoryPanelViewService();
-        UiPanelModelResolver resolver = new UiPanelModelResolver(panelViewService);
+        dev.darkblade.mbe.api.logging.EngineLogger dummyLogger = (level, msg, t, fields) -> {};
+        UiPanelModelResolver resolver = new UiPanelModelResolver(panelViewService, dummyLogger);
 
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("title", "crafting_station");

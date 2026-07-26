@@ -21,6 +21,7 @@ import org.bukkit.World;
 import org.bukkit.block.BlockFace;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -50,8 +51,10 @@ final class UiAutoBindOnFormListenerTest {
         world.getBlockAt(10, 64, 10).setType(Material.DIAMOND_BLOCK);
 
         PanelViewService panelViewService = new InMemoryPanelViewService();
-        UiPanelLoaderService loader = new UiPanelLoaderService(panelViewService);
-        UiPanelModelResolver modelResolver = new UiPanelModelResolver(panelViewService);
+        dev.darkblade.mbe.addon.ui.parser.UiPanelYamlParser parser = new dev.darkblade.mbe.addon.ui.parser.UiPanelYamlParser();
+        UiPanelLoaderService loader = new UiPanelLoaderService(panelViewService, parser);
+        dev.darkblade.mbe.api.logging.EngineLogger dummyLogger = (level, msg, t, fields) -> {};
+        UiPanelModelResolver modelResolver = new UiPanelModelResolver(panelViewService, dummyLogger);
         Path panelsDir = tempDir.resolve("panels");
         Files.createDirectories(panelsDir);
         Files.writeString(panelsDir.resolve("example.yml"), """

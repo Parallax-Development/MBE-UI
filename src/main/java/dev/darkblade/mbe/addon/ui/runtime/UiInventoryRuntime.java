@@ -41,13 +41,18 @@ public final class UiInventoryRuntime implements Listener, PanelOpenService {
     private final UiActionExecutor actions;
     private final InventoryCompatService inventoryCompatService;
     private final UiTextFormatter formatter;
+    private final UiAddonConfig config;
+    private final dev.darkblade.mbe.api.logging.EngineLogger log;
     private final Map<UUID, OpenSession> sessionsByPlayer = new ConcurrentHashMap<>();
+    private long currentTick = 0;
 
-    public UiInventoryRuntime(UiPanelModelResolver modelResolver, UiActionExecutor actions, InventoryCompatService inventoryCompatService, UiTextFormatter formatter) {
+    public UiInventoryRuntime(UiPanelModelResolver modelResolver, UiActionExecutor actions, InventoryCompatService inventoryCompatService, UiTextFormatter formatter, UiAddonConfig config, dev.darkblade.mbe.api.logging.EngineLogger log) {
         this.modelResolver = Objects.requireNonNull(modelResolver, "modelResolver");
         this.actions = Objects.requireNonNull(actions, "actions");
         this.inventoryCompatService = Objects.requireNonNull(inventoryCompatService, "inventoryCompatService");
         this.formatter = Objects.requireNonNull(formatter, "formatter");
+        this.config = Objects.requireNonNull(config, "config");
+        this.log = Objects.requireNonNull(log, "log");
     }
 
     @Override
@@ -56,8 +61,11 @@ public final class UiInventoryRuntime implements Listener, PanelOpenService {
     }
 
     public synchronized boolean open(Player player, String panelId, MultiblockInstance instance, Map<String, Object> variables) {
+        log.log(dev.darkblade.mbe.api.logging.LogLevel.TRACE, "[MBE-UI DEBUG] UiInventoryRuntime.open called for panelId: " + panelId, null);
         Optional<UiPanelModel.PanelDefinition> found = modelResolver.get(panelId);
+        log.log(dev.darkblade.mbe.api.logging.LogLevel.TRACE, "[MBE-UI DEBUG] modelResolver.get returned empty? " + found.isEmpty(), null);
         if (found.isEmpty()) {
+            log.log(dev.darkblade.mbe.api.logging.LogLevel.TRACE, "[MBE-UI DEBUG] Reason for empty: either not in registry, or extractModel failed.", null);
             return false;
         }
         UiPanelModel.PanelDefinition raw = found.get();
@@ -70,11 +78,11 @@ public final class UiInventoryRuntime implements Listener, PanelOpenService {
         int size = Math.max(9, panel.rows() * 9);
         String title = panel.title() == null ? "Menu" : panel.title();
         Locale locale = null;
-        Inventory inventory = Bukkit.createInventory(player, size, formatter.toLegacy(formatter.parse(title, locale)));
+        Inventory inventory = Bukkit.createInventory(player, size, formatter.toLegacy(formatter.parse(title, locale, variables)));
 
         Map<String, ItemStack> prepared = new HashMap<>();
         for (Map.Entry<String, UiPanelModel.ItemDefinition> entry : panel.items().entrySet()) {
-            prepared.put(entry.getKey(), buildItem(entry.getValue(), locale));
+            prepared.put(entry.getKey(), buildItem(entry.getValue(), locale, variables));
         }
 
         Map<Integer, String> slotMapping = new LinkedHashMap<>();
@@ -91,6 +99,46 @@ public final class UiInventoryRuntime implements Listener, PanelOpenService {
 
     public synchronized void clear() {
         sessionsByPlayer.clear();
+    }
+
+    public void tick() {
+        currentTick++;
+        for (Map.Entry<UUID, OpenSession> entry : sessionsByPlayer.entrySet()) {
+            UUID playerId = entry.getKey();
+            OpenSession session = entry.getValue();
+            int delay = session.panel().updateDelay();
+            if (delay <= 0) {
+                delay = config.defaultUpdateDelay();
+            }
+            if (delay > 0 && currentTick % delay == 0) {
+                repaint(playerId, session);
+            }
+        }
+    }
+
+    private void repaint(UUID playerId, OpenSession session) {
+        Player player = Bukkit.getPlayer(playerId);
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (session.instance() != null) {
+            Map<String, Object> freshVars = new HashMap<>(session.instance().getVariables());
+            freshVars.put("state", session.instance().state().name());
+            
+            Map<String, ItemStack> prepared = new HashMap<>();
+            for (Map.Entry<String, UiPanelModel.ItemDefinition> entry : session.panel().items().entrySet()) {
+                prepared.put(entry.getKey(), buildItem(entry.getValue(), null, freshVars));
+            }
+            
+            for (Map.Entry<Integer, String> mapping : session.slotMapping().entrySet()) {
+                int slot = mapping.getKey();
+                String itemKey = mapping.getValue();
+                ItemStack freshItem = prepared.get(itemKey);
+                if (freshItem != null) {
+                    session.inventory().setItem(slot, freshItem.clone());
+                }
+            }
+        }
     }
 
     private void applyFill(UiPanelModel.InventoryPanelDefinition panel, Inventory inventory, Map<String, ItemStack> prepared, Map<Integer, String> slotMapping) {
@@ -134,7 +182,7 @@ public final class UiInventoryRuntime implements Listener, PanelOpenService {
         return null;
     }
 
-    private ItemStack buildItem(UiPanelModel.ItemDefinition definition, Locale locale) {
+    private ItemStack buildItem(UiPanelModel.ItemDefinition definition, Locale locale, Map<String, Object> variables) {
         Material material = UiMaterialResolver.resolve(definition.material()).orElse(null);
         if (material == null) {
             material = Material.BARRIER;
@@ -144,12 +192,12 @@ public final class UiInventoryRuntime implements Listener, PanelOpenService {
         ItemMeta meta = stack.getItemMeta();
         if (meta != null) {
             if (definition.name() != null && !definition.name().isBlank()) {
-                meta.setDisplayName(formatter.toLegacy(formatter.parse(definition.name(), locale)));
+                meta.setDisplayName(formatter.toLegacy(formatter.parse(definition.name(), locale, variables)));
             }
             if (!definition.lore().isEmpty()) {
                 List<String> lore = new ArrayList<>();
                 for (String line : definition.lore()) {
-                    lore.add(formatter.toLegacy(formatter.parse(line, locale)));
+                    lore.add(formatter.toLegacy(formatter.parse(line, locale, variables)));
                 }
                 meta.setLore(lore);
             }

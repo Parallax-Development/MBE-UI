@@ -5,3 +5,9 @@ interaction:
 mapping:
   use-multiblock-id-as-panel-id: true
   explicit: {}
+
+refresh:
+  # Intervalo de la tarea global de repintado (en ticks)
+  global-update-task-period: 1
+  # Delay por defecto para paneles que no definen update-delay (0 = deshabilitado)
+  default-update-delay: 0

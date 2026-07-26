@@ -7,6 +7,7 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 import java.util.Locale;
+import java.util.Map;
 
 public final class UiTextFormatter {
     private static final LegacyComponentSerializer LEGACY_AMP = LegacyComponentSerializer.legacyAmpersand();
@@ -28,10 +29,21 @@ public final class UiTextFormatter {
     }
 
     public Component parse(String raw, Locale locale) {
+        return parse(raw, locale, Map.of());
+    }
+
+    public Component parse(String raw, Locale locale, Map<String, Object> variables) {
         if (raw == null || raw.isBlank()) {
             return Component.empty();
         }
         String text = resolve(raw, locale).trim();
+        if (variables != null && !variables.isEmpty()) {
+            for (Map.Entry<String, Object> entry : variables.entrySet()) {
+                String key = "{{" + entry.getKey() + "}}";
+                String value = entry.getValue() == null ? "" : String.valueOf(entry.getValue());
+                text = text.replace(key, value);
+            }
+        }
         if (looksLikeMiniMessage(text)) {
             try {
                 return MINI.deserialize(text);

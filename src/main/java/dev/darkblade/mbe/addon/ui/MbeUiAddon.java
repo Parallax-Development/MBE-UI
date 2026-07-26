@@ -13,6 +13,7 @@ import dev.darkblade.mbe.addon.ui.runtime.UiMultiblockListener;
 import dev.darkblade.mbe.addon.ui.runtime.UiPanelOpenService;
 import dev.darkblade.mbe.addon.ui.runtime.UiPanelLoaderService;
 import dev.darkblade.mbe.addon.ui.runtime.UiPanelModelResolver;
+import dev.darkblade.mbe.addon.ui.runtime.UiPanelMappingRegistryImpl;
 import dev.darkblade.mbe.api.addon.AddonContext;
 import dev.darkblade.mbe.api.addon.AddonException;
 import dev.darkblade.mbe.api.addon.MultiblockAddon;
@@ -24,6 +25,8 @@ import dev.darkblade.mbe.api.logging.LogLevel;
 import dev.darkblade.mbe.api.ui.binding.PanelBindingLinkService;
 import dev.darkblade.mbe.api.ui.binding.PanelBindingMutationService;
 import dev.darkblade.mbe.api.ui.PanelViewService;
+import dev.darkblade.mbe.api.ui.PanelDirectoryRegistry;
+import dev.darkblade.mbe.api.ui.PanelMappingRegistry;
 import dev.darkblade.mbe.api.ui.runtime.PanelOpenService;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -57,6 +60,8 @@ public final class MbeUiAddon implements MultiblockAddon {
     private UiBindingCleanupListener bindingCleanupListener;
     private UiAutoBindOnFormListener autoBindOnFormListener;
     private UiMultiblockListener multiblockListener;
+    private UiPanelMappingRegistryImpl mappingRegistry;
+    private org.bukkit.scheduler.BukkitTask updateTask;
 
     @Override
     public String getId() {
@@ -77,18 +82,32 @@ public final class MbeUiAddon implements MultiblockAddon {
             throw new AddonException(ADDON_ID, "PanelViewService no disponible", null, true, AddonException.Phase.LOAD,
                     "panel-view-service");
         }
-        this.loader = new UiPanelLoaderService(panelViewService);
-        this.modelResolver = new UiPanelModelResolver(panelViewService);
         this.panelViewService = panelViewService;
         this.parser = new UiPanelYamlParser();
+        this.loader = new UiPanelLoaderService(panelViewService, this.parser);
+        this.modelResolver = new UiPanelModelResolver(panelViewService, log);
+        this.mappingRegistry = new UiPanelMappingRegistryImpl();
+        
+        context.exposeService(PanelDirectoryRegistry.class, this.loader, ServicePriority.Normal);
+        context.exposeService(PanelMappingRegistry.class, this.mappingRegistry, ServicePriority.Normal);
+        context.registerService(PanelDirectoryRegistry.class, this.loader);
+        context.registerService(PanelMappingRegistry.class, this.mappingRegistry);
+        
+        this.panelsDirectory = context.getDataFolder().resolve("panels");
+        this.globalBindingsPath = context.getDataFolder().resolve("global-bindings.yml");
+
+        ensureDirectories();
+        ensureDefaultPanel();
+        ensureDefaultGlobalBindings();
+        this.config = UiAddonConfig.load(context.getDataFolder().resolve("config.yml").toFile());
+        this.globalBindings = loadGlobalBindings();
+
         dev.darkblade.mbe.api.i18n.I18nService i18n = context.getService(dev.darkblade.mbe.api.i18n.I18nService.class);
         UiTextFormatter formatter = new UiTextFormatter(i18n);
         this.actionExecutor = new UiActionExecutor(log, formatter);
         InventoryCompatService inventoryCompatService = context.getService(InventoryCompatService.class);
         this.inventoryRuntime = new UiInventoryRuntime(modelResolver, actionExecutor, inventoryCompatService,
-                formatter);
-        this.panelsDirectory = context.getDataFolder().resolve("panels");
-        this.globalBindingsPath = context.getDataFolder().resolve("global-bindings.yml");
+                formatter, this.config, log);
         if (bindingCleanupListener != null) {
             HandlerList.unregisterAll(bindingCleanupListener);
             bindingCleanupListener = null;
@@ -100,18 +119,12 @@ public final class MbeUiAddon implements MultiblockAddon {
             multiblockListener = null;
         }
 
-        ensureDirectories();
-        ensureDefaultPanel();
-        ensureDefaultGlobalBindings();
-        this.config = UiAddonConfig.load(context.getDataFolder().resolve("config.yml").toFile());
-        this.globalBindings = loadGlobalBindings();
-
         context.registerListener(inventoryRuntime);
         dev.darkblade.mbe.api.platform.PlatformService platformService = context
                 .getService(dev.darkblade.mbe.api.platform.PlatformService.class);
         dev.darkblade.mbe.api.event.EventBusService eventBus = context
                 .getService(dev.darkblade.mbe.api.event.EventBusService.class);
-        multiblockListener = new UiMultiblockListener(eventBus, config, inventoryRuntime, platformService);
+        multiblockListener = new UiMultiblockListener(eventBus, config, inventoryRuntime, platformService, mappingRegistry, log);
         PanelBindingMutationService mutationService = context.getService(PanelBindingMutationService.class);
         if (mutationService != null) {
             bindingCleanupListener = new UiBindingCleanupListener(eventBus, mutationService, log);
@@ -155,10 +168,28 @@ public final class MbeUiAddon implements MultiblockAddon {
                     LogKv.kv("loadedPanels", report.loadedPanels()),
                     LogKv.kv("failedPanels", report.failedPanels()));
         }
+
+        if (updateTask != null) {
+            updateTask.cancel();
+        }
+        org.bukkit.plugin.Plugin plugin = (org.bukkit.plugin.Plugin) context.getService(dev.darkblade.mbe.api.platform.PlatformService.class).unwrap(null, org.bukkit.plugin.Plugin.class);
+        if (plugin != null) {
+            int period = config.globalUpdateTaskPeriod();
+            if (period < 1) period = 1;
+            updateTask = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+                if (inventoryRuntime != null) {
+                    inventoryRuntime.tick();
+                }
+            }, period, period);
+        }
     }
 
     @Override
     public void onDisable() {
+        if (updateTask != null) {
+            updateTask.cancel();
+            updateTask = null;
+        }
         if (bindingCleanupListener != null) {
             HandlerList.unregisterAll(bindingCleanupListener);
             bindingCleanupListener = null;

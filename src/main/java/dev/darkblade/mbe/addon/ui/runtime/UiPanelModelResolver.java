@@ -6,22 +6,33 @@ import dev.darkblade.mbe.api.ui.runtime.PanelDefinition;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 public final class UiPanelModelResolver {
     private static final String MODEL_KEY = "uiModel";
 
     private final PanelViewService panelViewService;
+    private final dev.darkblade.mbe.api.logging.EngineLogger log;
 
-    public UiPanelModelResolver(PanelViewService panelViewService) {
-        this.panelViewService = panelViewService;
+    public UiPanelModelResolver(PanelViewService panelViewService, dev.darkblade.mbe.api.logging.EngineLogger log) {
+        this.panelViewService = Objects.requireNonNull(panelViewService, "panelViewService");
+        this.log = Objects.requireNonNull(log, "log");
     }
 
     public Optional<UiPanelModel.PanelDefinition> get(String panelId) {
         if (panelId == null) {
             return Optional.empty();
         }
-        return panelViewService.getPanel(panelId.toLowerCase()).flatMap(this::extractModel);
+        Optional<PanelDefinition> rawPanel = panelViewService.getPanel(panelId.toLowerCase());
+        log.log(dev.darkblade.mbe.api.logging.LogLevel.TRACE, "[MBE-UI DEBUG] UiPanelModelResolver.get: rawPanel found in registry? " + rawPanel.isPresent(), null);
+        if (rawPanel.isEmpty()) {
+            log.log(dev.darkblade.mbe.api.logging.LogLevel.TRACE, "[MBE-UI DEBUG] panelViewService.getPanel returned empty for: " + panelId.toLowerCase(), null);
+            return Optional.empty();
+        }
+        Optional<UiPanelModel.PanelDefinition> extracted = rawPanel.flatMap(this::extractModel);
+        log.log(dev.darkblade.mbe.api.logging.LogLevel.TRACE, "[MBE-UI DEBUG] UiPanelModelResolver.get: extracted model isPresent? " + extracted.isPresent(), null);
+        return extracted;
     }
 
     private Optional<UiPanelModel.PanelDefinition> extractModel(PanelDefinition panel) {

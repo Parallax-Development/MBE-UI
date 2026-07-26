@@ -11,6 +11,8 @@ public record UiAddonConfig(
     boolean openOnInteract,
     boolean cancelInteractOnOpen,
     boolean useMultiblockIdAsPanelId,
+    int globalUpdateTaskPeriod,
+    int defaultUpdateDelay,
     Map<String, String> explicitMappings
 ) {
     public static UiAddonConfig load(File file) {
@@ -18,6 +20,8 @@ public record UiAddonConfig(
         boolean openOnInteract = yaml.getBoolean("interaction.open-on-interact", true);
         boolean cancelInteractOnOpen = yaml.getBoolean("interaction.cancel-interact-on-open", true);
         boolean useMultiblockIdAsPanelId = yaml.getBoolean("mapping.use-multiblock-id-as-panel-id", true);
+        int globalUpdateTaskPeriod = yaml.getInt("refresh.global-update-task-period", 1);
+        int defaultUpdateDelay = yaml.getInt("refresh.default-update-delay", 0);
         Map<String, String> mappings = new LinkedHashMap<>();
         ConfigurationSection sec = yaml.getConfigurationSection("mapping.explicit");
         if (sec != null) {
@@ -28,7 +32,7 @@ public record UiAddonConfig(
                 }
             }
         }
-        return new UiAddonConfig(openOnInteract, cancelInteractOnOpen, useMultiblockIdAsPanelId, Map.copyOf(mappings));
+        return new UiAddonConfig(openOnInteract, cancelInteractOnOpen, useMultiblockIdAsPanelId, globalUpdateTaskPeriod, defaultUpdateDelay, Map.copyOf(mappings));
     }
 
     public String resolvePanelId(String multiblockId) {
