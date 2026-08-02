@@ -14,6 +14,11 @@ import dev.darkblade.mbe.addon.ui.runtime.UiPanelOpenService;
 import dev.darkblade.mbe.addon.ui.runtime.UiPanelLoaderService;
 import dev.darkblade.mbe.addon.ui.runtime.UiPanelModelResolver;
 import dev.darkblade.mbe.addon.ui.runtime.UiPanelMappingRegistryImpl;
+import dev.darkblade.mbe.addon.ui.runtime.UiExportSessionService;
+import dev.darkblade.mbe.addon.ui.runtime.UiExportBlockListener;
+import dev.darkblade.mbe.addon.ui.runtime.UiPanelExporterService;
+import dev.darkblade.mbe.addon.ui.runtime.UiPanelYamlExporter;
+import dev.darkblade.mbe.addon.ui.runtime.UiChatPromptService;
 import dev.darkblade.mbe.api.addon.AddonContext;
 import dev.darkblade.mbe.api.addon.AddonException;
 import dev.darkblade.mbe.api.addon.MultiblockAddon;
@@ -43,7 +48,7 @@ import java.util.Objects;
 
 public final class MbeUiAddon implements MultiblockAddon {
     private static final String ADDON_ID = "mbe-ui";
-    private final String version = "1.0.0";
+    private final String version = "1.2.0";
 
     private AddonContext context;
     private AddonLogger log;
@@ -57,10 +62,14 @@ public final class MbeUiAddon implements MultiblockAddon {
     private UiGlobalBindingsConfig globalBindings;
     private Path panelsDirectory;
     private Path globalBindingsPath;
+    private Path exportsDirectory;
     private UiBindingCleanupListener bindingCleanupListener;
     private UiAutoBindOnFormListener autoBindOnFormListener;
     private UiMultiblockListener multiblockListener;
+    private UiExportBlockListener exportBlockListener;
+    private UiExportSessionService exportSessionService;
     private UiPanelMappingRegistryImpl mappingRegistry;
+    private dev.darkblade.mbe.addon.ui.api.UiInputCallbackRegistry callbackRegistry;
     private org.bukkit.scheduler.BukkitTask updateTask;
 
     @Override
@@ -87,14 +96,15 @@ public final class MbeUiAddon implements MultiblockAddon {
         this.loader = new UiPanelLoaderService(panelViewService, this.parser);
         this.modelResolver = new UiPanelModelResolver(panelViewService, log);
         this.mappingRegistry = new UiPanelMappingRegistryImpl();
-        
+
         context.exposeService(PanelDirectoryRegistry.class, this.loader, ServicePriority.Normal);
         context.exposeService(PanelMappingRegistry.class, this.mappingRegistry, ServicePriority.Normal);
         context.registerService(PanelDirectoryRegistry.class, this.loader);
         context.registerService(PanelMappingRegistry.class, this.mappingRegistry);
-        
+
         this.panelsDirectory = context.getDataFolder().resolve("panels");
         this.globalBindingsPath = context.getDataFolder().resolve("global-bindings.yml");
+        this.exportsDirectory = context.getDataFolder().resolve("exports");
 
         ensureDirectories();
         ensureDefaultPanel();
@@ -105,9 +115,29 @@ public final class MbeUiAddon implements MultiblockAddon {
         dev.darkblade.mbe.api.i18n.I18nService i18n = context.getService(dev.darkblade.mbe.api.i18n.I18nService.class);
         UiTextFormatter formatter = new UiTextFormatter(i18n);
         this.actionExecutor = new UiActionExecutor(log, formatter);
+        UiChatPromptService chatPromptService = new UiChatPromptService(formatter,
+                (player, action) -> actionExecutor.execute(action, player, null, java.util.Map.of()));
+        this.actionExecutor.setChatPromptService(chatPromptService);
+        context.registerListener(chatPromptService);
+
+        this.callbackRegistry = new dev.darkblade.mbe.addon.ui.api.UiInputCallbackRegistryImpl();
+        context.exposeService(dev.darkblade.mbe.addon.ui.api.UiInputCallbackRegistry.class, this.callbackRegistry, ServicePriority.Normal);
+        context.registerService(dev.darkblade.mbe.addon.ui.api.UiInputCallbackRegistry.class, this.callbackRegistry);
+
         InventoryCompatService inventoryCompatService = context.getService(InventoryCompatService.class);
         this.inventoryRuntime = new UiInventoryRuntime(modelResolver, actionExecutor, inventoryCompatService,
-                formatter, this.config, log);
+                formatter, this.config, log, this.callbackRegistry);
+
+        this.exportSessionService = new UiExportSessionService(exportsDirectory);
+        UiPanelYamlExporter yamlExporter = new UiPanelYamlExporter();
+        UiPanelExporterService exporterService = new UiPanelExporterService(yamlExporter);
+        if (exportBlockListener != null) {
+            HandlerList.unregisterAll(exportBlockListener);
+            exportBlockListener = null;
+        }
+        this.exportBlockListener = new UiExportBlockListener(exportSessionService, exporterService, formatter, log);
+        context.registerListener(exportBlockListener);
+
         if (bindingCleanupListener != null) {
             HandlerList.unregisterAll(bindingCleanupListener);
             bindingCleanupListener = null;
@@ -124,7 +154,8 @@ public final class MbeUiAddon implements MultiblockAddon {
                 .getService(dev.darkblade.mbe.api.platform.PlatformService.class);
         dev.darkblade.mbe.api.event.EventBusService eventBus = context
                 .getService(dev.darkblade.mbe.api.event.EventBusService.class);
-        multiblockListener = new UiMultiblockListener(eventBus, config, inventoryRuntime, platformService, mappingRegistry, log);
+        multiblockListener = new UiMultiblockListener(eventBus, config, inventoryRuntime, platformService,
+                mappingRegistry, log);
         PanelBindingMutationService mutationService = context.getService(PanelBindingMutationService.class);
         if (mutationService != null) {
             bindingCleanupListener = new UiBindingCleanupListener(eventBus, mutationService, log);
@@ -143,7 +174,7 @@ public final class MbeUiAddon implements MultiblockAddon {
         }
 
         UiCommandService service = new UiCommandService(loader, panelViewService, this::reloadPanels, inventoryRuntime,
-                formatter);
+                formatter, exportSessionService);
         dev.darkblade.mbe.api.command.CommandRegistrationService cmdRegistry = context
                 .getService(dev.darkblade.mbe.api.command.CommandRegistrationService.class);
         if (cmdRegistry != null) {
@@ -172,10 +203,13 @@ public final class MbeUiAddon implements MultiblockAddon {
         if (updateTask != null) {
             updateTask.cancel();
         }
-        org.bukkit.plugin.Plugin plugin = (org.bukkit.plugin.Plugin) context.getService(dev.darkblade.mbe.api.platform.PlatformService.class).unwrap(null, org.bukkit.plugin.Plugin.class);
+        org.bukkit.plugin.Plugin plugin = (org.bukkit.plugin.Plugin) context
+                .getService(dev.darkblade.mbe.api.platform.PlatformService.class)
+                .unwrap(null, org.bukkit.plugin.Plugin.class);
         if (plugin != null) {
             int period = config.globalUpdateTaskPeriod();
-            if (period < 1) period = 1;
+            if (period < 1)
+                period = 1;
             updateTask = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, () -> {
                 if (inventoryRuntime != null) {
                     inventoryRuntime.tick();
@@ -189,6 +223,10 @@ public final class MbeUiAddon implements MultiblockAddon {
         if (updateTask != null) {
             updateTask.cancel();
             updateTask = null;
+        }
+        if (exportBlockListener != null) {
+            HandlerList.unregisterAll(exportBlockListener);
+            exportBlockListener = null;
         }
         if (bindingCleanupListener != null) {
             HandlerList.unregisterAll(bindingCleanupListener);
@@ -231,6 +269,7 @@ public final class MbeUiAddon implements MultiblockAddon {
         try {
             Files.createDirectories(context.getDataFolder());
             Files.createDirectories(panelsDirectory);
+            Files.createDirectories(exportsDirectory);
         } catch (IOException ex) {
             throw new AddonException(ADDON_ID, "No se pudo preparar el directorio de datos", ex, true,
                     AddonException.Phase.LOAD, "data-folder");

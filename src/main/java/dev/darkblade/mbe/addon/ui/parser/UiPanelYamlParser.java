@@ -224,6 +224,34 @@ public final class UiPanelYamlParser {
         List<String> banner = readStringList(item, "banner", true, issues, path);
         List<String> lore = readStringList(item, "lore", true, issues, path);
 
+        String itemType = readString(item, "type", true, issues, path);
+        List<String> allowedMaterials = readStringList(item, "allowed-materials", true, issues, path);
+        UiPanelModel.ItemDefinition placeholder = null;
+        if (item.contains("placeholder")) {
+            ConfigurationSection pSec = item.getConfigurationSection("placeholder");
+            if (pSec != null) {
+                placeholder = readItem(pSec, path + ".placeholder", issues);
+            }
+        }
+        UiPanelModel.ActionDefinition onDeposit = readAction(item, "on-deposit", path + ".on-deposit", issues);
+        UiPanelModel.ActionDefinition onWithdraw = readAction(item, "on-withdraw", path + ".on-withdraw", issues);
+
+        UiPanelModel.InputMessagesDefinition messages = null;
+        if (item.contains("messages")) {
+            ConfigurationSection mSec = item.getConfigurationSection("messages");
+            if (mSec != null) {
+                String onSuccess = readString(mSec, "on-success", true, issues, path + ".messages");
+                String onFail = readString(mSec, "on-fail", true, issues, path + ".messages");
+                Map<String, String> customMsgs = new LinkedHashMap<>();
+                for (String mKey : mSec.getKeys(false)) {
+                    if (!mKey.equals("on-success") && !mKey.equals("on-fail")) {
+                        customMsgs.put(mKey, mSec.getString(mKey));
+                    }
+                }
+                messages = new UiPanelModel.InputMessagesDefinition(onSuccess, onFail, customMsgs);
+            }
+        }
+
         Map<String, UiPanelModel.ActionDefinition> clickActions = new LinkedHashMap<>();
         for (String key : item.getKeys(false)) {
             String lower = key.toLowerCase(Locale.ROOT);
@@ -255,7 +283,13 @@ public final class UiPanelYamlParser {
             potionColor,
             banner,
             lore,
-            clickActions
+            clickActions,
+            itemType,
+            allowedMaterials,
+            placeholder,
+            onDeposit,
+            onWithdraw,
+            messages
         );
     }
 
@@ -377,7 +411,21 @@ public final class UiPanelYamlParser {
         List<String> requirements = readStringList(section, "requirements", true, issues, path);
         List<String> commands = readStringList(section, "commands", true, issues, path);
         List<String> fail = readStringList(section, "fail", true, issues, path);
-        return new UiPanelModel.ActionDefinition(requirements, commands, fail);
+        
+        UiPanelModel.PromptDefinition prompt = null;
+        if (section.contains("prompt")) {
+            ConfigurationSection pSec = section.getConfigurationSection("prompt");
+            if (pSec != null) {
+                String msg = readString(pSec, "message", true, issues, path + ".prompt");
+                int timeout = readInt(pSec, "timeout", 30, true, issues, path + ".prompt");
+                String var = readString(pSec, "variable", true, issues, path + ".prompt");
+                UiPanelModel.ActionDefinition onSubmit = readAction(pSec, "on-submit", path + ".prompt.on-submit", issues);
+                UiPanelModel.ActionDefinition onCancel = readAction(pSec, "on-cancel", path + ".prompt.on-cancel", issues);
+                prompt = new UiPanelModel.PromptDefinition(msg, timeout, var, onSubmit, onCancel);
+            }
+        }
+
+        return new UiPanelModel.ActionDefinition(requirements, commands, fail, prompt);
     }
 
     private String readString(ConfigurationSection section, String key, boolean optional, List<UiPanelModel.ValidationIssue> issues) {

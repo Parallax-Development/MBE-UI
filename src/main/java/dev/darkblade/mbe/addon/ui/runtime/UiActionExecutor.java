@@ -19,10 +19,20 @@ import java.util.Objects;
 public final class UiActionExecutor {
     private final AddonLogger logger;
     private final UiTextFormatter formatter;
+    private UiChatPromptService chatPromptService;
 
     public UiActionExecutor(AddonLogger logger, UiTextFormatter formatter) {
+        this(logger, formatter, null);
+    }
+
+    public UiActionExecutor(AddonLogger logger, UiTextFormatter formatter, UiChatPromptService chatPromptService) {
         this.logger = Objects.requireNonNull(logger, "logger");
         this.formatter = Objects.requireNonNull(formatter, "formatter");
+        this.chatPromptService = chatPromptService;
+    }
+
+    public void setChatPromptService(UiChatPromptService chatPromptService) {
+        this.chatPromptService = chatPromptService;
     }
 
     public void execute(UiPanelModel.ActionDefinition action, Player player, MultiblockInstance instance, Map<String, Object> variables) {
@@ -32,6 +42,10 @@ public final class UiActionExecutor {
         boolean allowed = requirementsPass(action.requirements(), player, variables);
         if (allowed) {
             executeCommands(action.commands(), player, instance, variables);
+            if (action.prompt() != null && chatPromptService != null) {
+                player.closeInventory();
+                chatPromptService.startPrompt(player, action.prompt(), instance, variables);
+            }
         } else {
             executeCommands(action.fail(), player, instance, variables);
         }

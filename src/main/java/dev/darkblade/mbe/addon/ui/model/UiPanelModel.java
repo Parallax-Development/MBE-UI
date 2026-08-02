@@ -27,11 +27,24 @@ public final class UiPanelModel {
         }
     }
 
+    public record PromptDefinition(
+        String message,
+        int timeout,
+        String variable,
+        ActionDefinition onSubmit,
+        ActionDefinition onCancel
+    ) {}
+
     public record ActionDefinition(
         List<String> requirements,
         List<String> commands,
-        List<String> fail
+        List<String> fail,
+        PromptDefinition prompt
     ) {
+        public ActionDefinition(List<String> requirements, List<String> commands, List<String> fail) {
+            this(requirements, commands, fail, null);
+        }
+
         public ActionDefinition {
             requirements = requirements == null ? List.of() : List.copyOf(requirements);
             commands = commands == null ? List.of() : List.copyOf(commands);
@@ -39,7 +52,7 @@ public final class UiPanelModel {
         }
 
         public boolean isEmpty() {
-            return requirements.isEmpty() && commands.isEmpty() && fail.isEmpty();
+            return requirements.isEmpty() && commands.isEmpty() && fail.isEmpty() && prompt == null;
         }
     }
 
@@ -149,6 +162,16 @@ public final class UiPanelModel {
         }
     }
 
+    public record InputMessagesDefinition(
+        String onSuccess,
+        String onFail,
+        Map<String, String> customMessages
+    ) {
+        public InputMessagesDefinition {
+            customMessages = customMessages == null ? Map.of() : Map.copyOf(customMessages);
+        }
+    }
+
     public record ItemDefinition(
         String material,
         String name,
@@ -167,13 +190,79 @@ public final class UiPanelModel {
         String potionColor,
         List<String> banner,
         List<String> lore,
-        Map<String, ActionDefinition> clickActions
+        Map<String, ActionDefinition> clickActions,
+        String type,
+        List<String> allowedMaterials,
+        ItemDefinition placeholder,
+        ActionDefinition onDeposit,
+        ActionDefinition onWithdraw,
+        InputMessagesDefinition messages
     ) {
+        public ItemDefinition(
+            String material,
+            String name,
+            boolean attributes,
+            boolean tooltip,
+            String tooltipStyle,
+            int stack,
+            List<String> enchantments,
+            String animate,
+            String itemModel,
+            int customModelData,
+            int damage,
+            String leatherColor,
+            String armorTrim,
+            String potion,
+            String potionColor,
+            List<String> banner,
+            List<String> lore,
+            Map<String, ActionDefinition> clickActions,
+            String type,
+            List<String> allowedMaterials,
+            ItemDefinition placeholder,
+            ActionDefinition onDeposit,
+            ActionDefinition onWithdraw
+        ) {
+            this(material, name, attributes, tooltip, tooltipStyle, stack, enchantments, animate, itemModel,
+                 customModelData, damage, leatherColor, armorTrim, potion, potionColor, banner, lore,
+                 clickActions, type, allowedMaterials, placeholder, onDeposit, onWithdraw, null);
+        }
+
+        public ItemDefinition(
+            String material,
+            String name,
+            boolean attributes,
+            boolean tooltip,
+            String tooltipStyle,
+            int stack,
+            List<String> enchantments,
+            String animate,
+            String itemModel,
+            int customModelData,
+            int damage,
+            String leatherColor,
+            String armorTrim,
+            String potion,
+            String potionColor,
+            List<String> banner,
+            List<String> lore,
+            Map<String, ActionDefinition> clickActions
+        ) {
+            this(material, name, attributes, tooltip, tooltipStyle, stack, enchantments, animate, itemModel,
+                 customModelData, damage, leatherColor, armorTrim, potion, potionColor, banner, lore,
+                 clickActions, null, List.of(), null, null, null, null);
+        }
+
         public ItemDefinition {
             enchantments = enchantments == null ? List.of() : List.copyOf(enchantments);
             banner = banner == null ? List.of() : List.copyOf(banner);
             lore = lore == null ? List.of() : List.copyOf(lore);
             clickActions = clickActions == null ? Map.of() : Map.copyOf(clickActions);
+            allowedMaterials = allowedMaterials == null ? List.of() : List.copyOf(allowedMaterials);
+        }
+
+        public boolean isInputSlot() {
+            return "input".equalsIgnoreCase(type);
         }
     }
 

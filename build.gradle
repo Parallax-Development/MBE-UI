@@ -7,7 +7,7 @@ base {
     archivesName = 'mbe-ui'
 }
 
-version = '1.0.0'
+version = '1.2.0'
 group = 'dev.darkblade.mbe.addon.ui'
 
 dependencies {
